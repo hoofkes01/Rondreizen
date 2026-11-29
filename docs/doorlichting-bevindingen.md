@@ -1,6 +1,6 @@
 # Doorlichting reisgids.html: goedgekeurde bevindingen (29-11-2026)
 
-Status: **alle punten akkoord door de gebruiker**. Nog niets aangepast. Regelnummers verwijzen naar `reisgids.html` (stand commit 0f3b867).
+Status: alle punten akkoord. **Uitgevoerd op 29-11-2026, behalve nr. 18 (keuze gebruiker open).** Zie de commits op branch ccr-14986a53-yiai0a. Regelnummers verwijzen naar `reisgids.html` (stand commit 0f3b867).
 Aanpak voor de nieuwe sessie: per punt corrigeren, waar mogelijk een testcontrole toevoegen in `scripts/test-reisgids.mjs`, draaien met `CHROMIUM=/opt/pw-browsers/chromium npm test` (nu 217 geslaagd).
 
 ## Extra opdracht van de gebruiker

@@ -29,7 +29,7 @@ const check = (naam, waar, extra = '') => { if (waar) { ok++; console.log('  ok 
 const bijna = (a, b) => Math.abs(a - b) < 0.01;
 
 const browser = await chromium.launch({ ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {}), args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
-const ctx = await browser.newContext({ viewport: { width: 1100, height: 900 }, acceptDownloads: true, permissions: ['camera'] });
+const ctx = await browser.newContext({ viewport: { width: 1100, height: 900 }, acceptDownloads: true, permissions: ['camera', 'clipboard-read', 'clipboard-write'] });
 const page = await ctx.newPage();
 const hosts = new Set(); page.on('request', r => { try { hosts.add(new URL(r.url()).host); } catch { } });
 await ctx.route('https://get-roam.com/**', r => r.fulfill({ body: '<p>Get-Roam</p>', contentType: 'text/html' })); await ctx.route('https://www.discovercars.com/**', r => r.fulfill({ body: '<p>DiscoverCars</p>', contentType: 'text/html' }));
@@ -690,6 +690,14 @@ console.log('Doorlichting 19/20: import opschonen en controleren');
   const f3 = join(mkdtempSync(join(tmpdir(), 'rr-')), 'stuk.json'); writeFileSync(f3, JSON.stringify({ versie: 1, reizen: { a: { naam: 'kapot' } } }));
   await page.setInputFiles('input[type=file][data-ch=importeer]', f3); await page.waitForTimeout(400);
   check('beschadigde back-up verandert de bestaande reizen niet', await page.evaluate(n => Object.keys(__rr.DB().reizen).length === n, aantal) && /Inlezen mislukt/.test(await page.textContent('#melding')));
+}
+
+console.log('Doorlichting 29: kopieerknop meldt mislukken eerlijk');
+{
+  await page.evaluate(() => { location.hash = 'vlucht'; }); await page.reload();
+  await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('geweigerd')) }, configurable: true }); document.execCommand = () => false; });
+  await page.evaluate(() => __rr.A.kopie({ dataset: { v: 'tekst' } })); await page.waitForTimeout(100);
+  check('mislukt kopiëren geeft een foutmelding in plaats van "Gekopieerd"', /niet gelukt/.test(await page.textContent('#melding')));
 }
 
 check('geen scriptfouten in de console', consoleFouten.length === 0, consoleFouten.join(' | '));
