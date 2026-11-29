@@ -637,6 +637,24 @@ await page.evaluate(() => { location.hash = 'start'; }); await page.reload(); aw
   check('na definitieve boeking geen melding over verlopen annuleerperiode', !/verlopen/.test(w[4]));
 }
 
+console.log('Doorlichting 17: veel foto’s: voorbeeldfoto en back-up in delen');
+{
+  await page.evaluate(() => { location.hash = 'start'; }); await page.reload(); await page.click('[data-a=demo]');
+  await page.evaluate(async b => { const t = __rr.T(), u = new Uint8Array(b); for (let i = 0; i < 45; i++) { await __rr.fotoPut('m' + i, new Blob([u], { type: 'image/png' })); t.dagen[0].dagboek.fotos.push({ id: 'm' + i, cap: '' }); } __rr.opslaan(); location.hash = 'dagboek'; }, [...maakPng(8, 8)]);
+  await page.reload(); await page.waitForTimeout(600);
+  check('dagboek toont voorbeeldfoto’s (mini) in plaats van de volle foto', await page.evaluate(async () => !!(await __rr.fotoGet('m0:mini'))));
+  await page.evaluate(() => { location.hash = 'data'; }); await page.reload();
+  const dls = []; page.on('download', d => dls.push(d));
+  await page.click('[data-a=export][data-f="1"]'); await page.waitForTimeout(1500);
+  check('45 foto’s worden in 2 delen gedownload', dls.length === 2, String(dls.length));
+  const d2 = JSON.parse(readFileSync(await dls[1].path(), 'utf8'));
+  check('deel 2 bevat alleen foto’s, deel 1 de reisgegevens', !d2.reizen && d2.deel === 2 && JSON.parse(readFileSync(await dls[0].path(), 'utf8')).reizen !== undefined);
+  await page.evaluate(() => __rr.fotoPut('m44', new Blob(['x'])).then(() => 1));
+  const f2 = join(mkdtempSync(join(tmpdir(), 'rr-')), 'deel2.json'); writeFileSync(f2, JSON.stringify(d2));
+  await page.setInputFiles('input[data-ch=importeer]', f2); await page.waitForTimeout(500);
+  check('foto’s uit een los deel worden weer ingelezen', await page.evaluate(async () => { const b = await __rr.fotoGet('m44'); return b && b.size > 10; }));
+}
+
 check('geen scriptfouten in de console', consoleFouten.length === 0, consoleFouten.join(' | '));
 await browser.close();
 console.log(`\n${ok} geslaagd, ${fouten} mislukt`);

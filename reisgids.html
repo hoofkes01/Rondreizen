@@ -558,8 +558,15 @@ function idb() { return idbP || (idbP = new Promise((ok, nee) => { const r = ind
 async function idbDoe(mode, fn) { const db = await idb(); return new Promise((ok, nee) => { const tx = db.transaction('fotos', mode); const rq = fn(tx.objectStore('fotos')); tx.oncomplete = () => ok(rq && rq.result); tx.onerror = () => nee(tx.error); }); }
 const fotoPut = (id, blob) => idbDoe('readwrite', s => s.put(blob, id));
 const fotoGet = id => idbDoe('readonly', s => s.get(id));
-const fotoDel = id => idbDoe('readwrite', s => s.delete(id));
+const fotoDel = id => idbDoe('readwrite', s => s.delete(id)).then(() => idbDoe('readwrite', s => s.delete(id + ':mini'))).catch(() => { });
 const urlCache = {};
+/* kleine voorbeeldfoto (max 360 px) voor lijsten: spaart geheugen bij veel foto's; wordt zo nodig gemaakt */
+async function fotoMini(id) {
+  if (urlCache[id + ':mini']) return urlCache[id + ':mini'];
+  let b = await fotoGet(id + ':mini');
+  if (!b) { const vol = await fotoGet(id); if (!vol) return ''; b = await verklein(vol, 360, .7); if (b) await fotoPut(id + ':mini', b); }
+  return (urlCache[id + ':mini'] = URL.createObjectURL(b));
+}
 async function fotoUrl(id) { if (urlCache[id]) return urlCache[id]; const b = await fotoGet(id); if (!b) return ''; return (urlCache[id] = URL.createObjectURL(b)); }
 const blobNaarData = b => new Promise(ok => { const f = new FileReader(); f.onload = () => ok(f.result); f.readAsDataURL(b); });
 const dataNaarBlob = async d => (await fetch(d)).blob();
@@ -1198,9 +1205,9 @@ function fotoBlok(i) {
       <label class="knop" style="margin:0">📸 Foto maken met de telefoon<input type="file" accept="image/*" capture="environment" data-ch="fotoToevoegen" data-d="${i}" hidden></label>
       <label class="knop" style="margin:0">🖼 Foto’s uit de galerij<input type="file" accept="image/*" multiple data-ch="fotoGalerij" data-d="${i}" hidden></label></div>
     <p class="noot">Een webpagina mag niet zelf in uw fotorol kijken. Met de camera hierboven wordt elke foto meteen in de app bewaard. Kiest u foto’s uit de galerij, dan verdeelt de app ze over de juiste dagen op basis van de opnamedatum. Verwijderen kan altijd achteraf; verwijderde foto’s blijven te herstellen.</p>
-    <div class="fotos" style="margin-top:10px">${db.fotos.map((f, k) => `<div class="foto"><img data-foto="${f.id}" alt="${esc(f.cap || 'foto')}"><input type="text" placeholder="Onderschrift" data-b="${p}.fotos.${k}.cap" value="${esc(f.cap)}"><div class="rij" style="margin-top:4px"><button class="klein" data-a="omhoog" data-p="${p}.fotos" data-i="${k}">←</button><button class="klein" data-a="omlaag" data-p="${p}.fotos" data-i="${k}">→</button><button class="klein gevaar" data-a="fotoDel" data-d="${i}" data-i="${k}">Verwijder</button></div></div>`).join('')}</div>
+    <div class="fotos" style="margin-top:10px">${db.fotos.map((f, k) => `<div class="foto"><img data-mini data-foto="${f.id}" alt="${esc(f.cap || 'foto')}"><input type="text" placeholder="Onderschrift" data-b="${p}.fotos.${k}.cap" value="${esc(f.cap)}"><div class="rij" style="margin-top:4px"><button class="klein" data-a="omhoog" data-p="${p}.fotos" data-i="${k}">←</button><button class="klein" data-a="omlaag" data-p="${p}.fotos" data-i="${k}">→</button><button class="klein gevaar" data-a="fotoDel" data-d="${i}" data-i="${k}">Verwijder</button></div></div>`).join('')}</div>
     ${db.fotos.length ? '' : '<p class="noot">Nog geen foto’s voor deze dag.</p>'}
-    ${pb.length ? `<details class="sub"><summary>Verwijderde foto’s (${pb.length}): herstellen of definitief wissen</summary><div class="fotos">${pb.map((f, k) => `<div class="foto"><img data-foto="${f.id}" alt="verwijderd"><div class="noot">${esc(f.cap)}</div><div class="rij" style="margin-top:4px"><button class="klein" data-a="fotoHerstel" data-d="${i}" data-i="${k}">Herstel</button><button class="klein gevaar" data-a="fotoWis" data-d="${i}" data-i="${k}">Wis definitief</button></div></div>`).join('')}</div></details>` : ''}`;
+    ${pb.length ? `<details class="sub"><summary>Verwijderde foto’s (${pb.length}): herstellen of definitief wissen</summary><div class="fotos">${pb.map((f, k) => `<div class="foto"><img data-mini data-foto="${f.id}" alt="verwijderd"><div class="noot">${esc(f.cap)}</div><div class="rij" style="margin-top:4px"><button class="klein" data-a="fotoHerstel" data-d="${i}" data-i="${k}">Herstel</button><button class="klein gevaar" data-a="fotoWis" data-d="${i}" data-i="${k}">Wis definitief</button></div></div>`).join('')}</div></details>` : ''}`;
 }
 function dagboekKaart(i) {
   const t = T(), d = t.dagen[i], p = `dagen.${i}.dagboek`, vandaag = okD(d.datum) && d.datum === vandaagIn(d.tz);
@@ -1822,9 +1829,17 @@ A.boekHTML = async () => {
 };
 function download(blob, naam) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = naam; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
 A.export = async b => {
-  const met = b.dataset.f === '1', uit = { versie: 1, gemaakt: new Date().toISOString(), actief: DB.actief, reizen: DB.reizen, fotos: {} };
-  if (met) for (const t of Object.values(DB.reizen)) for (const id of fotoIds(t)) { try { const bl = await fotoGet(id); if (bl) uit.fotos[id] = await blobNaarData(bl); } catch { } }
-  download(new Blob([JSON.stringify(uit)], { type: 'application/json' }), 'rondreizen-backup-' + iso(new Date()) + '.json'); DB.laatsteBackup = new Date().toISOString(); opslaan(); melding('Back-up gedownload. Bewaar hem buiten de openbare repo.');
+  const met = b.dataset.f === '1', PER_DEEL = 40; /* foto’s in delen van 40 om het geheugen te sparen */
+  const ids = met ? [...new Set(Object.values(DB.reizen).flatMap(fotoIds))] : [], delen = Math.max(1, Math.ceil(ids.length / PER_DEEL)), dag = iso(new Date());
+  for (let d = 0; d < delen; d++) {
+    const uit = { versie: 1, gemaakt: new Date().toISOString(), deel: d + 1, van: delen, fotos: {} };
+    if (d === 0) { uit.actief = DB.actief; uit.reizen = DB.reizen; }
+    for (const id of ids.slice(d * PER_DEEL, (d + 1) * PER_DEEL)) { try { const bl = await fotoGet(id); if (bl) uit.fotos[id] = await blobNaarData(bl); } catch { } }
+    download(new Blob([JSON.stringify(uit)], { type: 'application/json' }), 'rondreizen-backup-' + dag + (delen > 1 ? `-deel${d + 1}van${delen}` : '') + '.json');
+    if (d < delen - 1) await new Promise(r => setTimeout(r, 400));
+  }
+  DB.laatsteBackup = new Date().toISOString(); opslaan();
+  melding(delen > 1 ? `Back-up gedownload in ${delen} delen. Bewaar ze allemaal buiten de openbare repo; lees ze één voor één weer in (begin met deel 1).` : 'Back-up gedownload. Bewaar hem buiten de openbare repo.');
 };
 A.importeer = async el => {
   const f = el.files[0]; if (!f) return;
@@ -1833,6 +1848,7 @@ A.importeer = async el => {
     if (!j.reizen && j.reis && j.vlucht) { /* intake uit het oude intakeformulier */
       const t = intakeNaarReis(j); DB.reizen[t.id] = t; DB.actief = t.id; opslaan(); tab = 'vlucht'; location.hash = tab; render(); melding('Intake ingelezen. Controleer stap 1 en bevestig hem.'); el.value = ''; return;
     }
+    if (!j.reizen && j.fotos && j.deel) { for (const [id, d] of Object.entries(j.fotos)) await fotoPut(id, await dataNaarBlob(d)); render(); melding(`Foto’s uit deel ${j.deel} van ${j.van} ingelezen.`); el.value = ''; return; }
     if (!j.reizen) throw new Error('geen reisgegevens of intake in dit bestand');
     if (!confirm(`${Object.keys(j.reizen).length} reis/reizen inlezen? Reizen met dezelfde id worden overschreven.`)) return;
     for (const [id, t] of Object.entries(j.reizen)) DB.reizen[id] = migreer(t);
@@ -1997,7 +2013,7 @@ app.addEventListener('change', e => {
 $('#reisKeuze').addEventListener('change', e => { DB.actief = e.target.value; dagSel = 0; opslaan(); render(); });
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { tab = b.dataset.t; location.hash = tab; render(); scrollTo(0, 0); } });
 
-async function laadFotos() { for (const im of $$('img[data-foto]')) { try { im.src = await fotoUrl(im.dataset.foto); } catch { } } }
+async function laadFotos() { for (const im of $$('img[data-foto]')) { try { im.src = im.hasAttribute('data-mini') ? await fotoMini(im.dataset.foto) : await fotoUrl(im.dataset.foto); } catch { } } }
 /* ====================== Uitleg met vraagtekentje ======================
    Bij moeilijke onderwerpen komt een "?" naast de kop of het veld. Een tik erop toont een korte uitleg eronder.
    Zoekt op de tekst van het veld of de kop; eerste treffer wint. Niet in het reisboek of bij het afdrukken. */
