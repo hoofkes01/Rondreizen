@@ -601,6 +601,9 @@ check('back-upherinnering bij een echte reis zonder back-up', (await page.textCo
 await page.evaluate(() => { __rr.DB().laatsteBackup = new Date().toISOString(); __rr.render(); });
 check('herinnering verdwijnt na een recente back-up', !(await page.textContent('#app')).includes('nog geen back-up'));
 
+console.log('Doorlichting 11: literprijs niet verzonnen');
+check('nieuwe reis start zonder literprijs; brandstof naar luchthaven blijft onbekend', await page.evaluate(() => { const t = __rr.nieuweReis('x'); t.vlucht.literprijs === null; const R = __rr.kostenRegels(t); return t.vlucht.literprijs === null && R.find(x => x.key === 'vlucht-brandstof').b === null; }));
+
 check('geen scriptfouten in de console', consoleFouten.length === 0, consoleFouten.join(' | '));
 await browser.close();
 console.log(`\n${ok} geslaagd, ${fouten} mislukt`);
