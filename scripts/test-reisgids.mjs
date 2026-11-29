@@ -572,6 +572,35 @@ await page.evaluate(() => { __rr.T().vlucht = window.__d; __rr.render(); });
   await ctx2.close();
 }
 
+console.log('Doorlichting middel: kosten (geannuleerd, werkelijk, voorbereiding), tweede venster, back-upherinnering');
+await page.evaluate(() => { location.hash = 'start'; }); await page.reload();
+await page.click('[data-a=demo]');
+const kkM = await page.evaluate(() => {
+  const t = __rr.T(), som = () => __rr.kostenSom(__rr.kostenRegels(t)).bekend, voor = som();
+  t.vlucht.status = 'geannuleerd'; const zonderVlucht = som(), vlRij = __rr.kostenRegels(t).find(x => x.key === 'vlucht');
+  t.vlucht.status = 'idee'; t.hotels.lijst[0].status = 'geannuleerd'; const zonderHotel = som(); t.hotels.lijst[0].status = 'idee';
+  t.voorbereiding[3].kosten = 100; const metVoorb = som(), vr = __rr.kostenRegels(t).find(x => x.key === 'voorb-' + t.voorbereiding[3].id); t.voorbereiding[3].kosten = null;
+  return { voor, zonderVlucht, zonderHotel, metVoorb, vlB: vlRij.b, vrB: vr && vr.b };
+});
+check('geannuleerde vlucht telt niet mee', kkM.vlB === 0 && kkM.zonderVlucht < kkM.voor - 400, JSON.stringify(kkM));
+check('geannuleerd hotel telt niet mee', kkM.zonderHotel < kkM.voor - 100, JSON.stringify(kkM));
+check('kosten bij voorbereidingstaken tellen mee in het totaal', kkM.vrB === 100 && kkM.metVoorb > kkM.voor, JSON.stringify(kkM));
+await page.evaluate(() => { const t = __rr.T(), R = __rr.kostenRegels(t), sleutel = R.find(x => x.key === 'vlucht').key; t.werkelijk[sleutel] = 450; t.werkelijk['hotel-verdwenen'] = 999; location.hash = 'kosten'; return 1; });
+await page.reload(); await page.waitForTimeout(150);
+const kostTekstM = await page.textContent('#app');
+check('werkelijk telt alleen bestaande posten; verdwenen post wordt gemeld', kostTekstM.includes('niet meer bestaan') && /999/.test(kostTekstM) && await page.evaluate(() => { const t = __rr.T(); return __rr.kostenRegels(t).length > 0; }));
+await page.click('[data-a=weesWis]'); await page.waitForTimeout(100);
+check('verdwenen werkelijke bedragen zijn te wissen', await page.evaluate(() => !('hotel-verdwenen' in __rr.T().werkelijk) && __rr.T().werkelijk.vlucht === 450));
+await page.evaluate(() => dispatchEvent(new StorageEvent('storage', { key: 'rr_reizen_v1' }))); await page.waitForTimeout(100);
+check('wijziging in een ander venster geeft een herlaad-melding', (await page.textContent('#app')).includes('in een ander venster'));
+/* back-upherinnering: alleen voor echte reizen met bevestigde stap, niet voor de demo */
+await page.evaluate(() => { location.hash = 'start'; }); await page.reload();
+check('geen back-upherinnering bij de demo-reis', !(await page.textContent('#app')).includes('nog geen back-up'));
+await page.evaluate(() => { const t = __rr.nieuweReis('Echte reis'); t.bevestigd.vlucht = { ok: true, op: new Date().toISOString(), gewijzigd: false }; __rr.DB().reizen[t.id] = t; __rr.DB().actief = t.id; delete __rr.DB().laatsteBackup; __rr.opslaan(); __rr.render(); });
+check('back-upherinnering bij een echte reis zonder back-up', (await page.textContent('#app')).includes('nog geen back-up'));
+await page.evaluate(() => { __rr.DB().laatsteBackup = new Date().toISOString(); __rr.render(); });
+check('herinnering verdwijnt na een recente back-up', !(await page.textContent('#app')).includes('nog geen back-up'));
+
 check('geen scriptfouten in de console', consoleFouten.length === 0, consoleFouten.join(' | '));
 await browser.close();
 console.log(`\n${ok} geslaagd, ${fouten} mislukt`);

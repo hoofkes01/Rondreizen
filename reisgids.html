@@ -548,6 +548,8 @@ function opslaan() { clearTimeout(saveT); saveT = setTimeout(schrijf, 250); }
 /* niets kwijtraken als de pagina meteen wordt gesloten of ververst */
 const flush = () => { if (saveT) { clearTimeout(saveT); schrijf(); } };
 addEventListener('pagehide', flush);
+let eldersGewijzigd = false;
+addEventListener('storage', e => { if (e.key === LS && !eldersGewijzigd) { eldersGewijzigd = true; try { render(); } catch { } } });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
 const T = () => DB.reizen[DB.actief] || null;
 /* foto's in IndexedDB (alleen op dit apparaat) */
@@ -655,11 +657,16 @@ function vluchtPrijs(t) {
   if (v.prijsValuta !== t.reis.valuta) { const k = num(v.koers); if (!k) return { b: null, opm: `koers ${v.prijsValuta} → ${t.reis.valuta} ontbreekt (haal hem op bij de vlucht)` }; f = 1 / k; opm = `${NF.format(p)} ${v.prijsValuta}${v.prijsPer === 'pp' ? ' p.p.' : ''} omgerekend met koers ${k} (${dFmt(v.koersDatum)})`; }
   return { b: p * f * (v.prijsPer === 'pp' ? persVoor(t, 'Vlucht') : 1), opm };
 }
+/* werkelijke bedragen: alleen van posten die nog bestaan; de rest wordt apart gemeld */
+const werkSom = (t, R) => { const k = new Set(R.map(x => x.key)); return sum(Object.entries(t.werkelijk).filter(([key]) => k.has(key)).map(([, v]) => num(v)).filter(x => x != null)); };
+const werkAantal = (t, R) => { const k = new Set(R.map(x => x.key)); return Object.entries(t.werkelijk).filter(([key, v]) => k.has(key) && num(v) != null).length; };
+const werkWees = (t, R) => { const k = new Set(R.map(x => x.key)); return Object.entries(t.werkelijk).filter(([key, v]) => !k.has(key) && num(v) != null); };
 function kostenRegels(t) {
   const R = [], r = t.reis, pers = personen(t);
   const add = (o, post, b, type, bron, datum, key, extra = {}) => R.push(Object.assign({ o, post, b: b == null ? null : b, type: type || 'schatting', bron: bron || '', datum: datum || '', key, onb: 0, opm: '' }, extra));
   const v = t.vlucht;
-  if (v.nodig) {
+  if (v.nodig && v.status === 'geannuleerd') add('Vlucht', 'Vluchten (geannuleerd)', 0, v.prijsType, v.bron, v.prijsDatum, 'vlucht', { opm: 'geannuleerd: telt niet mee in het totaal' });
+  else if (v.nodig) {
     const vp = vluchtPrijs(t);
     add('Vlucht', `Vluchten heen en terug (${persVoor(t, 'Vlucht')} pers.)`, vp.b, v.prijsType, v.bron, v.prijsDatum, 'vlucht', { opm: vp.opm });
     const lit = num(v.liters), lp = num(v.literprijs);
@@ -668,7 +675,8 @@ function kostenRegels(t) {
     if (num(v.extra) != null) add('Vlucht', 'Stoelkeuze, extra bagage e.d.', num(v.extra), v.prijsType, '', '', 'vlucht-extra');
   }
   const a = t.auto;
-  if (a.nodig) {
+  if (a.nodig && a.status === 'geannuleerd') add('Auto', 'Huurauto (geannuleerd)', 0, a.prijsType, a.bron, a.prijsDatum, 'auto-huur', { opm: 'geannuleerd: telt niet mee in het totaal' });
+  else if (a.nodig) {
     add('Auto', `Huurprijs ${a.verhuurder || ''} (${a.verzekeringKeuze === 'volledig' ? 'volledige verzekering gewenst' : 'basisdekking'})`.replace('  ', ' '), num(a.prijs), a.prijsType, a.bron, a.prijsDatum, 'auto-huur', { opm: a.verzekeringKeuze === 'volledig' && a.volledigIncl !== 'ja' ? 'prijs bevat de volledige verzekering (nog) niet: voeg die toe bij “Extra verzekering”' : '' });
     if (a.tweede) add('Auto', 'Tweede bestuurder', num(a.tweedeKosten), a.prijsType, a.bron, a.prijsDatum, 'auto-tweede');
     if (num(a.extraVerz) != null) add('Auto', 'Extra verzekering / lager eigen risico', num(a.extraVerz), a.prijsType, a.bron, a.prijsDatum, 'auto-verz');
@@ -686,7 +694,8 @@ function kostenRegels(t) {
   const hp = persVoor(t, 'Verblijf');
   t.hotels.lijst.forEach((h, i) => {
     const n = nachten(h), k = num(h.kamers) || 1, p = num(h.prijs); let b = null, opm = '';
-    if (p != null && n > 0) {
+    if (h.status === 'geannuleerd') { b = 0; opm = 'geannuleerd: telt niet mee in het totaal'; }
+    else if (p != null && n > 0) {
       b = n * k * p;
       if (h.parkeren === 'betaald') { const pp = num(h.parkeerPerNacht); if (pp == null) { b = null; opm = 'parkeerkosten nog invullen'; } else b += n * pp; }
       if (b != null && h.ontbijt === 'extra') { const op = num(h.ontbijtPp); if (op == null) { b = null; opm = 'ontbijtkosten nog invullen'; } else b += op * n * hp; }
@@ -711,6 +720,7 @@ function kostenRegels(t) {
     add('Reisgids', 'Lunch, diner en drankjes (dagbudget)', etenN ? eten : null, 'schatting', 'eigen dagbudget', '', 'gids-eten', { onb: etenOnb, opm: etenOnb ? `${etenOnb} dag(en) zonder eetbudget` : '' });
     if (ovN) add('Reisgids', 'Tol, parkeren en overig per dag', ov, 'schatting', 'zie dagpagina’s', '', 'gids-ov');
   }
+  t.voorbereiding.forEach(x => { if (num(x.kosten) != null) add('Overig', `Voorbereiding: ${x.tekst}`, num(x.kosten), 'schatting', 'eigen invoer (voorbereiding)', '', 'voorb-' + x.id, { opm: /verzekering|visum|esta|esim|data/i.test(x.tekst) ? 'Staat dit bedrag ook bij de extra kostenposten (bijv. Reisverzekering)? Vul het dan maar op één plek in.' : '' }); });
   t.extra.forEach(e => add('Overig', e.post || '(naamloos)', num(e.bedrag), e.type, e.bron, e.datum, 'extra-' + e.id));
   const bekend = sum(R.filter(x => x.b != null).map(x => x.b));
   const bp = num(t.buffer);
@@ -1261,9 +1271,9 @@ VIEWS.kosten = () => {
     h += `<tr><td colspan="6" style="background:var(--bg)"><b>${o}</b> – subtotaal ${mny(s.bekend)} · per persoon ${pp ? mny(s.bekend / pp) : '—'} (${pp} pers.)${s.onb ? ` · ${s.onb} onbekend` : ''}</td></tr>`;
     L.forEach(x => { const w = num(t.werkelijk[x.key]); h += `<tr><td data-l="Post">${esc(x.post)}${x.opm ? `<div class="noot">${esc(x.opm)}</div>` : ''}</td><td class="r" data-l="Bedrag">${x.b == null ? '<span class="let">nog in te vullen</span>' : mny(x.b)}${x.onb ? `<div class="noot">+ ${x.onb} onbekend</div>` : ''}</td><td class="r" data-l="p.p.">${x.b == null ? '—' : mny(x.b / pp)}</td><td data-l="Status">${badge(x.type === 'gecontroleerd' ? 'g' : x.type === 'gemengd' ? 'n' : 'l', PTL[x.type] || x.type)}</td><td class="noot" data-l="Bron">${esc(x.bron)} ${x.datum ? '· ' + dFmt(x.datum) : ''}</td><td class="r" data-l="Werkelijk"><input type="number" style="width:100px" data-wk="${esc(x.key)}" value="${w ?? ''}"></td></tr>`; });
   });
-  const wkSom = sum(Object.values(t.werkelijk).map(num).filter(x => x != null));
-  h += `<tr class="totaal"><td>Totaal (bekend, excl. borg)</td><td class="r">${mny(ks.bekend)}</td><td class="r">${pers ? mny(ks.bekend / pers) : '—'}</td><td></td><td></td><td class="r">${Object.keys(t.werkelijk).length ? mny(wkSom) : '—'}</td></tr></tbody></table>
-    <p class="noot">Niet in het totaal: borg${num(t.auto.borg) != null ? ` (${mny(t.auto.borg)}, wordt teruggestort)` : ''}, persoonlijke uitgaven, fooien en kosten die u niet hebt ingevuld. Prijspeil: de datum per post; prijsstijging is niet aangenomen. Valuta: ${esc(t.reis.valuta)}${t.valutaLokaal.code && t.valutaLokaal.koers ? `; lokale posten omgerekend met koers ${t.valutaLokaal.koers} ${esc(t.valutaLokaal.code)} per ${esc(t.reis.valuta)} (${dFmt(t.valutaLokaal.datum)})` : ''}.</p></section>`;
+  const wkSom = werkSom(t, R), wees = werkWees(t, R);
+  h += `<tr class="totaal"><td>Totaal (bekend, excl. borg)</td><td class="r">${mny(ks.bekend)}</td><td class="r">${pers ? mny(ks.bekend / pers) : '—'}</td><td></td><td></td><td class="r">${werkAantal(t, R) ? mny(wkSom) : '—'}</td></tr></tbody></table>
+    <p class="noot">Niet in het totaal: borg${num(t.auto.borg) != null ? ` (${mny(t.auto.borg)}, wordt teruggestort)` : ''}, persoonlijke uitgaven, fooien en kosten die u niet hebt ingevuld. Prijspeil: de datum per post; prijsstijging is niet aangenomen. Valuta: ${esc(t.reis.valuta)}${t.valutaLokaal.code && t.valutaLokaal.koers ? `; lokale posten omgerekend met koers ${t.valutaLokaal.koers} ${esc(t.valutaLokaal.code)} per ${esc(t.reis.valuta)} (${dFmt(t.valutaLokaal.datum)})` : ''}.</p>${wees.length ? `<div class="banner">Er zijn ${wees.length} werkelijke bedrag(en) ingevuld bij posten die niet meer bestaan (bijv. een vervangen hotel), samen ${mny(sum(wees.map(([, v]) => num(v))))}. Ze tellen niet mee in het totaal. <button class="klein" data-a="weesWis">Deze bedragen wissen</button></div>` : ''}</section>`;
   h += `<section class="card"><h2>Extra kostenposten</h2><table class="rtab"><thead><tr><th>Post</th><th>Bedrag</th><th>Soort</th><th>Bron</th><th>Datum</th><th></th></tr></thead><tbody>` + t.extra.map((e, i) => `<tr><td data-l="Post"><input type="text" data-b="extra.${i}.post" value="${esc(e.post)}"></td><td data-l="Bedrag"><input type="number" min="0" data-b="extra.${i}.bedrag" value="${esc(e.bedrag)}" style="width:100px"></td><td data-l="Soort"><select data-b="extra.${i}.type">${PRIJSTYPE.map(([k, x]) => `<option value="${k}" ${e.type === k ? 'selected' : ''}>${x}</option>`).join('')}</select></td><td data-l="Bron"><input type="text" data-b="extra.${i}.bron" value="${esc(e.bron)}"></td><td data-l="Datum"><input type="date" data-b="extra.${i}.datum" value="${esc(e.datum)}"></td><td><button class="klein gevaar" data-a="del" data-p="extra" data-i="${i}">✕</button></td></tr>`).join('') + `</tbody></table><div class="rij"><button data-a="add" data-p="extra" data-n="extra">+ Post</button></div></section>`;
   h += `<section class="card"><h2>Kosten per dag (reisgids)</h2><table class="rtab"><thead><tr><th>Dag</th><th>Plaats</th><th class="r">Activiteiten</th><th class="r">Eten</th><th class="r">Overig</th><th class="r">Dagtotaal</th></tr></thead><tbody>` + t.dagen.map((d, i) => { const b = dagBudget(t, d); return `<tr><td data-l="Dag">${i + 1} (${dFmt(d.datum)})</td><td data-l="Plaats">${esc(d.plaats)}</td><td class="r" data-l="Act.">${b.act == null ? '—' : mny(b.act)}${b.onb ? ` <span class="let">+${b.onb} onbekend</span>` : ''}</td><td class="r" data-l="Eten">${b.eten == null ? '—' : mny(b.eten)}</td><td class="r" data-l="Overig">${b.ov == null ? '—' : mny(b.ov)}</td><td class="r" data-l="Dagtotaal"><b>${mny(b.tot)}</b></td></tr>`; }).join('') + `</tbody></table></section>`;
   return h;
@@ -1291,7 +1301,7 @@ VIEWS.boek = () => {
 };
 function verslagHTML(t, src) {
   const r = t.reis, v = t.verslag, R = kostenRegels(t), ks = kostenSom(R), pers = personen(t), nu = new Date(), plaatsen = [...new Set(t.dagen.map(d => d.plaats).filter(Boolean))];
-  const werk = Object.values(t.werkelijk).map(num).filter(x => x != null), fotoTel = sum(t.dagen.map(d => d.dagboek.fotos.length));
+  const werk = Object.entries(t.werkelijk).filter(([k]) => R.some(x => x.key === k)).map(([, v]) => num(v)).filter(x => x != null), fotoTel = sum(t.dagen.map(d => d.dagboek.fotos.length));
   const par = x => '<p>' + esc(x).replace(/\n\n+/g, '</p><p>').replace(/\n/g, '<br>') + '</p>';
   const tbl = (kop, rijen, kl = []) => `<table><thead><tr>${kop.map((k, i) => `<th class="${kl[i] || ''}">${k}</th>`).join('')}</tr></thead><tbody>${rijen.map(rw => `<tr>${rw.map((c, i) => `<td class="${kl[i] || ''}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   const TL = { aankomst: 'Aankomstdag', rijdag: 'Rijdag', verblijfsdag: 'Verblijfsdag', vertrek: 'Vertrekdag' };
@@ -1353,7 +1363,7 @@ function reisboekHTML(t, src) {
   h += `<div class="bsec" data-sec="route" data-naam="Route in één oogopslag"><h2>Route in één oogopslag</h2>${kaartSVG(t)}` + (t.dagen.length ? tbl(['Dag(en)', 'Datum', 'Plaats', 'Nachten', 'Afstand', 'Rijtijd (netto)', 'Tijdzone'], blokken(t).map(b => [b.van === b.tot ? b.van + 1 : (b.van + 1) + '–' + (b.tot + 1), b.van === b.tot ? dFmt(t.dagen[b.van].datum) : dFmt(t.dagen[b.van].datum) + ' – ' + dFmt(t.dagen[b.tot].datum), esc(b.plaats || '?'), b.nachten, b.km ? NF.format(b.km) + ' km' + (r.toonMijl ? kmMi(b.km) : '') : '—', b.uren ? urenFmt(b.uren) : '—', esc(b.tz || '—')]), ['', '', '', 'r', 'r', 'r', '']) + `<p class="bron">Totaal ${NF.format(totaalKm(t))} km${r.toonMijl ? kmMi(totaalKm(t)) : ''}, netto rijtijd ${urenFmt(sum(t.dagen.map(d => num(d.uren) || 0)))}. Alle tijden zijn lokale tijd.</p>` : '<p>Geen dagen ingevuld.</p>') + `</div>`;
   /* kosten */
   const wk = k => num(t.werkelijk[k]);
-  h += `<div class="bsec" data-sec="kosten" data-naam="Kostenoverzicht"><h2>Kostenoverzicht</h2>` + tbl(['Onderdeel', 'Post', 'Bedrag', 'p.p.', 'Status', 'Werkelijk'], R.map(x => [x.o, esc(x.post) + (x.opm ? `<div class="bron">${esc(x.opm)}</div>` : ''), x.b == null ? 'nog in te vullen' : mny(x.b), x.b == null ? '—' : mny(x.b / persVoor(t, x.o)), PTL[x.type] || x.type, wk(x.key) != null ? mny(wk(x.key)) : '—']).concat([['<b>Totaal</b>', '(bekende posten, excl. borg)', `<b>${mny(ks.bekend)}</b>`, pers ? mny(ks.bekend / pers) : '—', '', Object.keys(t.werkelijk).length ? `<b>${mny(sum(Object.values(t.werkelijk).map(num).filter(x => x != null)))}</b>` : '—']]), ['', '', 'r', 'r', '', 'r']) +
+  h += `<div class="bsec" data-sec="kosten" data-naam="Kostenoverzicht"><h2>Kostenoverzicht</h2>` + tbl(['Onderdeel', 'Post', 'Bedrag', 'p.p.', 'Status', 'Werkelijk'], R.map(x => [x.o, esc(x.post) + (x.opm ? `<div class="bron">${esc(x.opm)}</div>` : ''), x.b == null ? 'nog in te vullen' : mny(x.b), x.b == null ? '—' : mny(x.b / persVoor(t, x.o)), PTL[x.type] || x.type, wk(x.key) != null ? mny(wk(x.key)) : '—']).concat([['<b>Totaal</b>', '(bekende posten, excl. borg)', `<b>${mny(ks.bekend)}</b>`, pers ? mny(ks.bekend / pers) : '—', '', werkAantal(t, R) ? `<b>${mny(werkSom(t, R))}</b>` : '—']]), ['', '', 'r', 'r', '', 'r']) +
     `<p class="bron">Aannames en uitsluitingen: ${ks.onb ? `${ks.onb} post(en) zijn niet ingevuld en niet meegeteld. ` : ''}Borg, persoonlijke uitgaven en fooien zijn niet opgenomen. Geen prijsstijging aangenomen. Valuta ${esc(r.valuta)}${t.valutaLokaal.code && t.valutaLokaal.koers ? `; koers ${t.valutaLokaal.koers} ${esc(t.valutaLokaal.code)} per ${esc(r.valuta)} (${dFmt(t.valutaLokaal.datum)}, ${esc(t.valutaLokaal.bron || 'bron niet vermeld')})` : ''}. ${num(r.budget) != null ? `Budget ${mny(r.budget)}.` : ''}</p></div>`;
   /* voorbereiding */
   h += `<div class="bsec" data-sec="voorbereiding" data-naam="Voorbereiding"><h2>Voorbereiding</h2>` + tbl(['', 'Taak', 'Uiterlijk (richtlijn)', 'Kosten'], t.voorbereiding.map(x => [x.klaar ? '☑' : '☐', esc(x.tekst) + (x.link ? ` <span class="bron">${esc(x.link)}</span>` : ''), okD(r.vertrek) ? dFmt(addD(r.vertrek, -x.dagenVoor)) : '—', x.kosten != null && x.kosten !== '' ? mny(+x.kosten) : '—'])) + `</div>`;
@@ -1794,7 +1804,7 @@ function download(blob, naam) { const a = document.createElement('a'); a.href = 
 A.export = async b => {
   const met = b.dataset.f === '1', uit = { versie: 1, gemaakt: new Date().toISOString(), actief: DB.actief, reizen: DB.reizen, fotos: {} };
   if (met) for (const t of Object.values(DB.reizen)) for (const id of fotoIds(t)) { try { const bl = await fotoGet(id); if (bl) uit.fotos[id] = await blobNaarData(bl); } catch { } }
-  download(new Blob([JSON.stringify(uit)], { type: 'application/json' }), 'rondreizen-backup-' + iso(new Date()) + '.json'); melding('Back-up gedownload. Bewaar hem buiten de openbare repo.');
+  download(new Blob([JSON.stringify(uit)], { type: 'application/json' }), 'rondreizen-backup-' + iso(new Date()) + '.json'); DB.laatsteBackup = new Date().toISOString(); opslaan(); melding('Back-up gedownload. Bewaar hem buiten de openbare repo.');
 };
 A.importeer = async el => {
   const f = el.files[0]; if (!f) return;
@@ -1812,10 +1822,17 @@ A.importeer = async el => {
   el.value = '';
 };
 A.ruwDownload = () => { const tekst = opslagRuw || JSON.stringify(DB); download(new Blob([tekst], { type: 'application/json' }), 'rondreizen-ruwe-gegevens-' + iso(new Date()) + '.json'); melding('Ruwe gegevens gedownload (zonder foto’s). Bewaar het bestand buiten de openbare repo.'); };
+A.weesWis = () => { const t = T(), R = kostenRegels(t); werkWees(t, R).forEach(([k]) => delete t.werkelijk[k]); opslaan(); rerender(); };
+A.herlaad = () => { flush(); location.reload(); };
 A.persist = async () => { try { const ok = await navigator.storage.persist(); melding(ok ? 'Opslag is nu beschermd.' : 'De browser staat dit niet toe (dat kan per apparaat verschillen).', !ok); } catch { melding('Niet beschikbaar in deze browser.', true); } };
 A.reisDel = async () => { const t = T(); if (!confirm(`“${t.naam}” definitief verwijderen, inclusief foto’s? Maak eerst een back-up als u twijfelt.`)) return; for (const id of fotoIds(t)) await fotoDel(id).catch(() => { }); delete DB.reizen[t.id]; DB.actief = Object.keys(DB.reizen)[0] || null; opslaan(); tab = 'start'; render(); };
 const dagIdx = b => b.dataset.d !== undefined ? +b.dataset.d : dagSel;
-async function bewaarFoto(blob, di) { const id = uid(); await fotoPut(id, blob); T().dagen[di].dagboek.fotos.push({ id, cap: '' }); return id; }
+let beschermd = false;
+async function bewaarFoto(blob, di) {
+  const id = uid(); await fotoPut(id, blob); T().dagen[di].dagboek.fotos.push({ id, cap: '' }); opslaan();
+  if (!beschermd) { beschermd = true; try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch { } } /* vraagt de browser de foto’s niet vanzelf te wissen */
+  return id;
+}
 const focusCap = () => setTimeout(() => { const x = $$('input[data-b$=".cap"]').find(e => !e.value); if (x) x.focus(); }, 80);
 A.fotoDel = b => { const d = T().dagen[dagIdx(b)], [f] = d.dagboek.fotos.splice(+b.dataset.i, 1); (d.dagboek.prullenbak = d.dagboek.prullenbak || []).push(f); opslaan(); rerender(); melding('Foto verwijderd. Herstellen kan onder “Verwijderde foto’s”.'); };
 A.fotoHerstel = b => { const d = T().dagen[dagIdx(b)], [f] = d.dagboek.prullenbak.splice(+b.dataset.i, 1); d.dagboek.fotos.push(f); opslaan(); rerender(); melding('Foto hersteld.'); };
@@ -1847,17 +1864,16 @@ async function exifDatum(file) {
   } catch { }
   return null;
 }
-const fotoDagVan = async f => (await exifDatum(f)) || new Intl.DateTimeFormat('sv-SE').format(new Date(f.lastModified));
 async function verdeelFotos(files, standaard) {
-  const t = T(), tel = {}; let n = 0, zonder = 0, fout = 0;
+  const t = T(), tel = {}; let n = 0, zonder = 0, fout = 0, bestandsdatum = 0;
   for (const f of files) {
-    try { const dag = await fotoDagVan(f); let i = t.dagen.findIndex(d => d.datum === dag); if (i < 0) { i = standaard; zonder++; } await bewaarFoto(await verklein(f), i); tel[i] = (tel[i] || 0) + 1; n++; } catch (e) { fout++; }
+    try { const ex = await exifDatum(f), dag = ex || new Intl.DateTimeFormat('sv-SE').format(new Date(f.lastModified)); if (!ex) bestandsdatum++; let i = t.dagen.findIndex(d => d.datum === dag); if (i < 0) { i = standaard; zonder++; } await bewaarFoto(await verklein(f), i); tel[i] = (tel[i] || 0) + 1; n++; } catch (e) { fout++; }
   }
-  opslaan(); return { n, tel, zonder, fout };
+  opslaan(); return { n, tel, zonder, fout, bestandsdatum };
 }
 A.fotoGalerij = async el => {
   const di = dagIdx(el), r = await verdeelFotos([...el.files], di); el.value = ''; rerender();
-  melding(`${r.n} foto’s verdeeld: ${Object.entries(r.tel).sort((a, b) => a[0] - b[0]).map(([i, c]) => `dag ${+i + 1} (${c})`).join(', ') || '—'}${r.zonder ? `; ${r.zonder} zonder opnamedatum binnen de reis naar dag ${di + 1}` : ''}${r.fout ? `; ${r.fout} niet gelukt` : ''}.`, !!r.fout); focusCap();
+  melding(`${r.n} foto’s verdeeld: ${Object.entries(r.tel).sort((a, b) => a[0] - b[0]).map(([i, c]) => `dag ${+i + 1} (${c})`).join(', ') || '—'}${r.zonder ? `; ${r.zonder} zonder opnamedatum binnen de reis naar dag ${di + 1}` : ''}${r.bestandsdatum ? `. Bij ${r.bestandsdatum} foto’s ontbrak de opnamedatum: daar is de datum van het bestand gebruikt (kan afwijken; controleer de dag)` : ''}${r.fout ? `; ${r.fout} niet gelukt` : ''}.`, !!r.fout || r.bestandsdatum > 0); focusCap();
 };
 let camStroom = null;
 A.cameraOpen = async b => {
@@ -2134,6 +2150,13 @@ function vraagtekens() {
 }
 app.addEventListener('click', e => { const b = e.target.closest('.qm'); if (!b) return; e.preventDefault(); const d = document.getElementById(b.getAttribute('aria-controls')); const open = d.hidden; d.hidden = !open; b.setAttribute('aria-expanded', open); open ? qOpen.add(b.dataset.q) : qOpen.delete(b.dataset.q); });
 
+const BACKUP_DAGEN = 14;
+function backupBanner(t) {
+  if (!t || t.demo || !(stapOk(t, 'vlucht') || fotoIds(t).length)) return '';
+  const l = DB.laatsteBackup, dagen = l ? Math.floor((Date.now() - new Date(l).getTime()) / 864e5) : null;
+  if (dagen != null && dagen < BACKUP_DAGEN) return '';
+  return `<div class="banner noprint">${l ? `Uw laatste back-up is ${dagen} dagen oud.` : 'U hebt nog geen back-up gemaakt.'} De gegevens staan alleen in deze browser; die kan ze wissen. <button class="klein" data-a="tab" data-t="data">Naar Gegevens om een back-up te maken</button></div>`;
+}
 function render() {
   try { renderBinnen(); }
   catch (e) {
@@ -2152,6 +2175,8 @@ function renderBinnen() {
   if (t && toegang(t, 'dag') && tab !== 'boek') pre += herinneringBanner(t);
   if (t && tab !== 'boek') pre += '<div class="rij noprint" style="justify-content:flex-end;margin:0 0 4px"><button data-a="printBlad">🖨 Dit blad afdrukken / opslaan als PDF</button></div>';
   if (!navigator.onLine) pre += '<div class="banner noprint">U bent offline: weer en koersen kunnen niet worden opgehaald. Getoond wordt de laatst opgehaalde informatie met de datum erbij.</div>';
+  if (eldersGewijzigd) pre += '<div class="banner fout noprint">De gegevens zijn in een ander venster of tabblad van deze pagina gewijzigd. Herlaad deze pagina voordat u verder werkt, anders overschrijft u dat werk. <button class="klein" data-a="herlaad">Nu herladen</button></div>';
+  { const bb = backupBanner(t); if (bb) pre += bb; }
   if (opslagRuw) pre += '<div class="banner fout noprint">De opgeslagen gegevens in deze browser konden niet worden gelezen. Er is een kopie bewaard. <button class="klein" data-a="ruwDownload">Ruwe gegevens downloaden</button> Maak daarna pas een nieuwe reis; die vervangt de gewone opslag, niet de kopie.</div>';
   if (!opslagOK) pre += '<div class="banner fout noprint">Opslaan in de browser werkt niet (privévenster of geblokkeerd). Wijzigingen gaan verloren: maak een back-up.</div>';
   app.innerHTML = pre + VIEWS[tab]();
