@@ -1,6 +1,6 @@
 // Offline-schil voor de reisgids: bewaart alleen de eigen pagina's van deze site.
 // Weer, koersen en plaatszoekopdrachten (andere herkomst) gaan nooit via de cache.
-const NAAM = 'reisgids-v8';
+const NAAM = 'reisgids-v9';
 const SCHIL = ['reisgids.html', 'manifest.webmanifest', 'icoon.svg', 'icoon-192.png', 'icoon-512.png'];
 const WACHT_MS = 3000; // bij trage verbinding na 3 seconden terugvallen op de bewaarde versie
 // Elk bestand apart bewaren: ontbreekt er één, dan mislukken de andere niet mee.

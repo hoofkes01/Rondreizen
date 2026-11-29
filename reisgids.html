@@ -1620,9 +1620,9 @@ const CALC = {
     [...z.van, ...z.naar].filter(x => !/^[A-Z]{3}$/.test(x)).forEach(x => w.push(`“${x}” is geen IATA-code van 3 letters; Get-Roam zoekt dan op naam.`));
     if (t.reis.kind > 0) w.push(`Get-Roam kent alleen volwassenen: de ${t.reis.kind} kind(eren) staan niet in de zoekopdracht; controleer de prijs voor het hele gezelschap bij de boeking.`);
     return `<b>Zoekopdracht voor Get-Roam</b>${ontbr.length ? `<div class="banner">Nog in te vullen: ${ontbr.join(', ')}.</div>` : ''}${w.map(x => `<div class="banner">${esc(x)}</div>`).join('')}
-      <table class="rtab"><thead><tr><th>Veld in Get-Roam</th><th>Waarde</th><th></th></tr></thead><tbody>${rij.map(r => `<tr><td data-l="Veld">${esc(r[0])}</td><td data-l="Waarde">${r[1] === '' ? '<span class="noot">—</span>' : '<b>' + esc(r[1]) + '</b>'}</td><td>${r[1] === '' ? '' : `<button class="klein" data-a="kopie" data-v="${esc(r[1])}">Kopieer</button>`}</td></tr>`).join('')}</tbody></table>
+      <div class="box" style="margin:8px 0">${rij.filter(r => r[1] !== '').map(r => `<div><span class="noot">${esc(r[0])}:</span> <b>${esc(r[1])}</b></div>`).join('') || '<span class="noot">Nog niets ingevuld.</span>'}</div>
       <div class="rij"><a class="knop" target="_blank" rel="noopener" href="${ROAM}">Open Get-Roam flexible search ↗</a></div>
-      <p class="noot">Get-Roam laat zich niet vooraf invullen vanuit een andere pagina (hun formulier is beveiligd, gecontroleerd 29-11-2026). Open Get-Roam en neem de waarden hierboven over; per regel is er een kopieerknop.</p>
+      <p class="noot">Get-Roam laat zich niet vooraf invullen vanuit een andere pagina (hun formulier is beveiligd, gecontroleerd 29-11-2026). Open Get-Roam en vul daar in wat hierboven staat.</p>
       <p class="noot">Get-Roam toont prijzen in dollars en heeft geen bagagefilter. Vul na het zoeken de goedkoopste uitkomst hieronder in bij stap 2.</p>`;
   },
   vluchtCheck: () => {
