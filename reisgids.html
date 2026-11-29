@@ -2132,6 +2132,8 @@ function demoReis() {
 laden();
 tab = (location.hash || '').slice(1); if (!VIEWS[tab]) tab = 'start';
 render();
+/* Terug-knop van de telefoon/browser: het scherm volgt het adres (#tabblad) */
+window.addEventListener('hashchange', () => { const h = (location.hash || '').slice(1); if (h === tab) return; tab = VIEWS[h] ? h : 'start'; render(); scrollTo(0, 0); });
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => { });
 window.__rr = { fotoGet, verdeelFotos, dagVandaag, opslaan, luchthavensBijPlaats, aantalLuchthavens: LUCHTHAVENS.length, bereidPrint, kiesBoekDeel, herprijs, voorstelVolgorde, routeScore, routeLegs, hotelToets, prijsEff, kostenRegels, kostenSom, hotelOordeel, tzOffsetMin, tzWissel, DB: () => DB, T, demoReis, nieuweReis, blokken, dagBudget };
 </script>
