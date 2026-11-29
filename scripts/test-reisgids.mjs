@@ -665,6 +665,9 @@ console.log('Punt 18: rumoerig is een eis, uitzondering € 135');
   check('geluid: rustig ok, rumoerig voldoet niet, 30% afkeuren, 10% let op, 2% ok', g.slice(2).join() === 'ok,f,f,l,ok', g.join());
 }
 
+console.log('Lege reis: geen standaardbedragen');
+check('nieuwe reis toont totaal 0: geen parkeren, geen buffer, liters en parkeren leeg', await page.evaluate(() => { const t = __rr.nieuweReis('leeg'), R = __rr.kostenRegels(t); return t.vlucht.liters === null && t.vlucht.parkeren === null && __rr.kostenSom(R).bekend === 0 && !R.some(x => x.key === 'buffer'); }));
+
 check('geen scriptfouten in de console', consoleFouten.length === 0, consoleFouten.join(' | '));
 await browser.close();
 console.log(`\n${ok} geslaagd, ${fouten} mislukt`);
