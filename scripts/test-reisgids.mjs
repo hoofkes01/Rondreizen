@@ -314,7 +314,7 @@ check('de interactieve reisgids is nog dicht zolang de hotels niet zijn bevestig
 
 console.log('Stap 4: hotelcriteria, patroon 2/3/4 nachten, rondreisvoorstel, 3 hotels per verblijf');
 const crit = await page.evaluate(() => __rr.T().hotels.crit);
-check('standaardcriteria: max 100, uitzondering 150, Booking 8, Google 4, 25 reviews, 10% slecht, ontbijt/parkeren/wifi/badkamer/wijk ja', crit.maxPrijs === 100 && crit.maxUitz === 150 && crit.minBooking === 8 && crit.minGoogle === 4 && crit.minReviews === 25 && crit.maxNegPct === 10 && ['ontbijt', 'parkeren', 'wifi', 'badkamer', 'wijk'].every(k => crit[k] === 'ja'), JSON.stringify(crit));
+check('standaardcriteria: max 100, uitzondering 135, Booking 8, Google 4, 25 reviews, 10% slecht, ontbijt/parkeren/wifi/badkamer/wijk ja', crit.maxPrijs === 100 && crit.maxUitz === 135 && crit.minBooking === 8 && crit.minGoogle === 4 && crit.minReviews === 25 && crit.maxNegPct === 10 && ['ontbijt', 'parkeren', 'wifi', 'badkamer', 'wijk'].every(k => crit[k] === 'ja'), JSON.stringify(crit));
 await page.fill('#f_route_n2', '1'); await page.fill('#f_route_n3', '1'); await page.fill('#f_route_n4', '1');
 let pc = await page.textContent('[data-calc=patroonCheck]');
 check('patroon 1x2+1x3+1x4 = 9 nachten tegen 23: verschil en uitleg', /9 nachten/.test(pc) && /verschil \+14/.test(pc) && /niet precies te maken/.test(pc), pc.slice(0, 300));
@@ -358,7 +358,7 @@ await page.fill(H + 'naam', 'Hotel A'); await page.fill(H + 'adres', '123 Main S
 let lp = await page.evaluate(() => { const t = __rr.T(), st = t.hotels.lijst[0], x = __rr.hotelToets(t, st.opties[0], st); return x.C.find(c => c.label === 'Laagste prijs').s; });
 check('prijs bij slechts 1 van de 3 bronnen: laagste prijs nog onbekend', lp === 'o', lp);
 let ht = await page.evaluate(() => { const t = __rr.T(), st = t.hotels.lijst[0], x = __rr.hotelToets(t, st.opties[0], st); return { f: x.f, prijs: x.C[0].s }; });
-check('160 per nacht is boven het absolute maximum van 150: voldoet niet', ht.f >= 1 && ht.prijs === 'f', JSON.stringify(ht));
+check('160 per nacht is boven het absolute maximum van 135: voldoet niet', ht.f >= 1 && ht.prijs === 'f', JSON.stringify(ht));
 check('knop bevestigen is geblokkeerd bij een hotel dat niet voldoet', await page.locator('[data-a=bevestigHotel][data-i="0"][data-k="0"]').isDisabled());
 await page.fill(H + 'prijsB', '120');
 ht = await page.evaluate(() => { const t = __rr.T(), st = t.hotels.lijst[0]; return __rr.hotelToets(t, st.opties[0], st).C[0]; });
@@ -374,9 +374,9 @@ ht = await page.evaluate(() => { const t = __rr.T(), st = t.hotels.lijst[0], x =
 check('hotel dat niet gratis annuleerbaar is voldoet niet', ht.s === 'f' && /annuleerbaar/.test(ht.tekst), JSON.stringify(ht));
 await page.selectOption(H + 'annulerenGratis', 'ja'); await page.fill(H + 'annuleerTot', '2027-03-20');
 for (const [id, v] of [['bScore', '8.5'], ['gScore', '4.3'], ['bN', '100'], ['bNeg', '5'], ['gN', '100'], ['gNeg', '5'], ['afstandCentrum', '1']]) await page.fill(H + id, v);
-await page.selectOption(H + 'ontbijt', 'ja'); await page.selectOption(H + 'parkeren', 'gratis'); await page.selectOption(H + 'wifi', 'ja'); await page.selectOption(H + 'badkamer', 'eigen'); await page.selectOption(H + 'wijk', 'goed'); await page.selectOption(H + 'veilig', 'geen');
+await page.selectOption(H + 'ontbijt', 'ja'); await page.selectOption(H + 'parkeren', 'gratis'); await page.selectOption(H + 'wifi', 'ja'); await page.selectOption(H + 'badkamer', 'eigen'); await page.selectOption(H + 'wijk', 'goed'); await page.selectOption(H + 'rustig', 'rustig'); await page.selectOption(H + 'veilig', 'geen');
 ht = await page.evaluate(() => { const t = __rr.T(), st = t.hotels.lijst[0], x = __rr.hotelToets(t, st.opties[0], st); return { k: x.k, f: x.f, l: x.l, labels: x.C.map(c => c.label) }; });
-check('alle criteria ok (prijs, waardering, reviews, ontbijt, parkeren, wifi, badkamer, veiligheid, wijk)', ht.k === 'g' && ['Prijs', 'Gratis annuleren', 'Laagste prijs', 'Waardering', 'Slechte reviews', 'Ontbijt', 'Parkeren', 'Wifi', 'Eigen badkamer', 'Veiligheid', 'Wijk'].every(l => ht.labels.includes(l)), JSON.stringify(ht));
+check('alle criteria ok (prijs, waardering, reviews, ontbijt, parkeren, wifi, badkamer, veiligheid, wijk)', ht.k === 'g' && ['Prijs', 'Gratis annuleren', 'Laagste prijs', 'Waardering', 'Slechte reviews', 'Ontbijt', 'Parkeren', 'Wifi', 'Geluid', 'Eigen badkamer', 'Veiligheid', 'Wijk'].every(l => ht.labels.includes(l)), JSON.stringify(ht));
 await page.click('[data-a=bevestigHotel][data-i="0"][data-k="0"]'); await page.waitForTimeout(200);
 const bv = await page.evaluate(() => { const st = __rr.T().hotels.lijst[0]; return [st.bevestigd, st.naam, st.gekozen, st.prijs]; });
 check('hotel bevestigd: naam en prijs staan bij het verblijf', bv.join() === 'true,Hotel A,0,120', bv.join());
@@ -400,7 +400,7 @@ await page.click('[data-a=hotelTerug][data-i="0"]');
 check('keuze intrekken: verblijf weer leeg, opties blijven', await page.evaluate(() => { const st = __rr.T().hotels.lijst[0]; return !st.bevestigd && !st.naam && st.opties[0].naam === 'Hotel A'; }));
 check('overzicht per dag toont hotelstatus', /nog te bevestigen|geen verblijf/.test(await page.textContent('[data-calc=dagHotels]')));
 const brief = await page.evaluate(() => document.querySelector('[data-a=kopie][data-v*="Zoek 3 hotels"]').dataset.v);
-check('hotelopdracht bevat plaats, data, maximumprijs, uitzondering en criteria', /Zoek 3 hotels in/.test(brief) && /Maximumprijs 100/.test(brief) && /tot 150/.test(brief) && /Booking minimaal 8/.test(brief) && /Eigen badkamer: ja/.test(brief) && /veiligheid is altijd een eis/.test(brief), brief);
+check('hotelopdracht bevat plaats, data, maximumprijs, uitzondering en criteria', /Zoek 3 hotels in/.test(brief) && /Maximumprijs 100/.test(brief) && /tot 135/.test(brief) && /Booking minimaal 8/.test(brief) && /Eigen badkamer: ja/.test(brief) && /veiligheid is altijd een eis/.test(brief), brief);
 
 console.log('Auto-intake: soort auto per land, voorwaarden, extra kosten');
 await page.click('[data-t=auto]');
@@ -491,7 +491,7 @@ writeFileSync(fx, JSON.stringify({ reis: { naam: 'Rondreis VS', plaats: 'Dallas'
 await page.evaluate(() => { location.hash = 'start'; }); await page.reload();
 await page.setInputFiles('input[type=file][data-ch=importeer]', fx); await page.waitForTimeout(500);
 const im = await page.evaluate(() => { const t = __rr.T(); return { n: t.naam, bev: Object.keys(t.bevestigd).length, van: t.vlucht.zoekVan, naar: t.vlucht.zoekNaar, d: [t.vlucht.exactVan, t.vlucht.exactTot, t.vlucht.dagenMin, t.vlucht.dagenMax], km: [t.gids.maxKm, t.gids.maxUren], uitz: t.hotels.crit.maxUitz, ints: t.gids.interesses.join(), noot: (t.importNotities || []).join(' ') }; });
-check('app leest de intake zelf in: zoekcriteria, hotelgrenzen en interesses, geen enkele stap bevestigd', im.n === 'Rondreis VS' && im.bev === 0 && im.van === 'FRA, DUS, AMS, BRU' && /DFW/.test(im.naar) && /DAL/.test(im.naar) && im.d.join() === '2027-03-01,2027-06-01,22,25' && im.km.join() === '400,6' && im.uitz === 150 && /stad/.test(im.ints) && /musea/.test(im.ints), JSON.stringify(im));
+check('app leest de intake zelf in: zoekcriteria, hotelgrenzen en interesses, geen enkele stap bevestigd', im.n === 'Rondreis VS' && im.bev === 0 && im.van === 'FRA, DUS, AMS, BRU' && /DFW/.test(im.naar) && /DAL/.test(im.naar) && im.d.join() === '2027-03-01,2027-06-01,22,25' && im.km.join() === '400,6' && im.uitz === 135 && /stad/.test(im.ints) && /musea/.test(im.ints), JSON.stringify(im));
 check('afwijking van de intake wordt gemeld (35% prijsruimte)', /35%/.test(im.noot));
 check('na het inlezen staat u in stap 1 en zijn de andere stappen en de reisgids nog dicht', (await page.textContent('#tabs .act')).includes('1 Vlucht') && (await page.locator('#tabs button.slot').count()) === 7);
 check('zoekopdracht voor Get-Roam is meteen klaar', /DFW/.test(await page.textContent('[data-calc=roam]')) && /22/.test(await page.textContent('[data-calc=roam]')));
@@ -698,6 +698,14 @@ console.log('Doorlichting 29: kopieerknop meldt mislukken eerlijk');
   await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('geweigerd')) }, configurable: true }); document.execCommand = () => false; });
   await page.evaluate(() => __rr.A.kopie({ dataset: { v: 'tekst' } })); await page.waitForTimeout(100);
   check('mislukt kopiëren geeft een foutmelding in plaats van "Gekopieerd"', /niet gelukt/.test(await page.textContent('#melding')));
+}
+
+console.log('Punt 18: rumoerig is een eis, uitzondering € 135');
+{
+  await page.evaluate(() => { location.hash = 'start'; }); await page.reload(); await page.click('[data-a=demo]');
+  const g = await page.evaluate(() => { const t = __rr.T(), st = t.hotels.lijst[0], o = st.opties[0], les = () => __rr.hotelToets(t, o, st).C.find(c => c.label === 'Geluid'); const r = [t.hotels.crit.rustig, t.hotels.crit.maxUitz, les().s]; o.rustig = 'rumoerig'; r.push(les().s); o.rustig = 'rustig'; o.rumoerigPct = 30; r.push(les().s); o.rumoerigPct = 10; r.push(les().s); o.rumoerigPct = 2; r.push(les().s); return r; });
+  check('nieuwe criteria: niet rumoerig is een eis en de uitzondering is € 135', g[0] === 'ja' && g[1] === 135, g.join());
+  check('geluid: rustig ok, rumoerig voldoet niet, 30% afkeuren, 10% let op, 2% ok', g.slice(2).join() === 'ok,f,f,l,ok', g.join());
 }
 
 check('geen scriptfouten in de console', consoleFouten.length === 0, consoleFouten.join(' | '));
