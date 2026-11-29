@@ -531,6 +531,47 @@ await page.goBack(); await page.waitForTimeout(250);
 check('terug-knop brengt het scherm terug naar het vorige tabblad', (await page.textContent('#tabs button.act')).includes('Kosten'));
 await page.goForward(); await page.waitForTimeout(250);
 check('vooruit-knop werkt ook', (await page.textContent('#tabs button.act')).includes('Gegevens'));
+console.log('Doorlichting hoog: dag verwijderen, stappen opnieuw bevestigen, back-up met hotelfoto, vangnet');
+await page.evaluate(() => { location.hash = 'start'; }); await page.reload();
+await page.click('[data-a=demo]');
+const fotoBlob = maakPng(4, 4);
+await page.evaluate(async b => { const t = __rr.T(); const u = new Uint8Array(b); await __rr.fotoPut('f-dag', new Blob([u], { type: 'image/png' })); await __rr.fotoPut('f-hotel', new Blob([u], { type: 'image/png' })); t.dagen[0].dagboek.fotos.push({ id: 'f-dag', cap: '' }); t.dagen[0].dagboek.tekst = 'mooie dag'; t.hotels.lijst[0].opties[0].foto = 'f-hotel'; t.hotels.lijst[0].foto = 'f-hotel'; __rr.opslaan(); }, [...fotoBlob]);
+await page.evaluate(() => { location.hash = 'route'; }); await page.reload(); await page.waitForTimeout(150);
+dialoogTekst = '';
+await page.click('[data-a=del][data-p=dagen][data-i="0"]'); await page.waitForTimeout(200);
+check('dag verwijderen: vraag noemt de dag en het aantal foto’s', /Dag 1/.test(dialoogTekst) && /1 foto/.test(dialoogTekst) && /dagboek/.test(dialoogTekst), dialoogTekst);
+check('verwijderde dag staat in de prullenbak en de foto is nog bewaard', await page.evaluate(async () => __rr.T().dagenPrullenbak.length === 1 && !!(await __rr.fotoGet('f-dag'))));
+await page.click('[data-a=dagHerstel][data-i="0"]'); await page.waitForTimeout(150);
+check('dag herstellen brengt dag, dagboek en foto terug', await page.evaluate(() => { const t = __rr.T(); return t.dagenPrullenbak.length === 0 && t.dagen[0].dagboek.fotos[0].id === 'f-dag' && t.dagen[0].dagboek.tekst === 'mooie dag'; }));
+await page.evaluate(() => { location.hash = 'data'; }); await page.reload();
+const [dl2] = await Promise.all([page.waitForEvent('download'), page.click('[data-a=export][data-f="1"]')]);
+const uit2 = JSON.parse(readFileSync(await dl2.path(), 'utf8'));
+check('back-up met foto’s bevat ook de hotelfoto', !!uit2.fotos['f-hotel'] && !!uit2.fotos['f-dag']);
+/* stap 1 wijzigen zet stap 2 en 3 op opnieuw bevestigen */
+await page.evaluate(() => { location.hash = 'vlucht'; }); await page.reload(); await page.waitForTimeout(150);
+const dagenVoor = await page.evaluate(() => __rr.T().dagen.length);
+await page.fill('#f_vlucht_terugDatum', '2027-05-20'); await page.waitForTimeout(150);
+const bev = await page.evaluate(() => { const b = __rr.T().bevestigd; return [b.vlucht.ok, b.auto.ok, b.verblijf.ok, b.auto.reden || '']; });
+check('wijziging in stap 1 laat stap 2 en 3 opnieuw bevestigen, met uitleg', bev[0] === true && bev[1] === false && bev[2] === false && /Vlucht/.test(bev[3]), JSON.stringify(bev));
+check('waarschuwing als de dagen niet meer bij de reisdata passen', await page.evaluate(() => __rr.datumCheck(__rr.T()).some(x => /passen niet bij de reisdata/.test(x))));
+check('reisgids is weer vergrendeld tot de stappen opnieuw zijn bevestigd', await page.evaluate(() => { __rr.render(); return !!document.querySelector('#tabs button.slot'); }));
+/* render-fout: scherm blijft bruikbaar met knop voor ruwe gegevens */
+await page.evaluate(() => { window.__d = __rr.T().vlucht; __rr.T().vlucht = null; __rr.render(); });
+check('fout bij tonen geeft melding en knop "Ruwe gegevens downloaden" in plaats van een leeg scherm', (await page.textContent('#app')).includes('Er ging iets mis') && await page.locator('[data-a=ruwDownload]').count() === 1);
+const [dl3] = await Promise.all([page.waitForEvent('download'), page.click('[data-a=ruwDownload]')]);
+check('ruwe gegevens zijn te downloaden en bevatten de reizen', !!JSON.parse(readFileSync(await dl3.path(), 'utf8')).reizen);
+await page.evaluate(() => { __rr.T().vlucht = window.__d; __rr.render(); });
+/* kapotte opslag: kopie bewaren en banner tonen (aparte browservenster, eigen opslag) */
+{
+  const ctx2 = await browser.newContext(); const p2 = await ctx2.newPage();
+  await p2.addInitScript(() => { if (!sessionStorage.getItem('x')) { sessionStorage.setItem('x', '1'); localStorage.setItem('rr_reizen_v1', '{kapot'); } });
+  await p2.route('https://**', r => r.abort());
+  await p2.goto(url); await p2.waitForTimeout(200);
+  check('kapotte opslag: melding met knop voor ruwe gegevens', (await p2.textContent('#app')).includes('konden niet worden gelezen') && await p2.locator('[data-a=ruwDownload]').count() === 1);
+  check('kapotte opslag: kopie bewaard onder aparte naam', await p2.evaluate(() => localStorage.getItem('rr_reizen_v1_kapot') === '{kapot'));
+  await ctx2.close();
+}
+
 check('geen scriptfouten in de console', consoleFouten.length === 0, consoleFouten.join(' | '));
 await browser.close();
 console.log(`\n${ok} geslaagd, ${fouten} mislukt`);

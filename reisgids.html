@@ -508,7 +508,7 @@ const mapsZoek = q => `https://www.google.com/maps/search/?api=1&query=${encodeU
 /* ====================== Opslag ====================== */
 const LS = 'rr_reizen_v1';
 let DB = { actief: null, reizen: {} };
-let opslagOK = true;
+let opslagOK = true, opslagRuw = null;
 /* stappen: elke stap moet door de gebruiker worden bevestigd voordat de volgende opent */
 const STAPPEN = ['vlucht', 'auto', 'verblijf'];
 const GIDSTABS = ['gids', 'route', 'dag', 'dagboek', 'boek']; /* openen pas na bevestiging van alle stappen */
@@ -522,8 +522,20 @@ function migreer(t) { if (!('bevestigd' in t)) t.bevestigd = alleBevestigd(); vu
 const stapOk = (t, k) => !!(t.bevestigd[k] && t.bevestigd[k].ok);
 const toegang = (t, k) => { const i = STAPPEN.indexOf(k); if (i >= 0) return i === 0 || STAPPEN.slice(0, i).every(x => stapOk(t, x)); return !GIDSTABS.includes(k) || STAPPEN.every(x => stapOk(t, x)); };
 const huidigeStap = t => STAPPEN.find(k => !stapOk(t, k)) || STAPPEN[STAPPEN.length - 1];
+/* een wezenlijke wijziging in een bevestigde stap zet de latere stappen op "opnieuw bevestigen" */
+const WEZENLIJK = { vlucht: /^(reis\.(vertrek|terug|startplaats|eindplaats|volw|kind)|vlucht\.(nodig|van|naar|terugVan|heenDatum|heenAankomstDatum|terugDatum))$/, auto: /^auto\.(nodig|vervoer|ophaalPlaats|ophaalDatum|inleverPlaats|inleverDatum)$/, verblijf: /^stops\.\d+\.(plaats|nachten)$/ };
+function resetLater(t, k, pad) {
+  const i = STAPPEN.indexOf(k); if (i < 0 || !WEZENLIJK[k] || !WEZENLIJK[k].test(pad)) return false;
+  let n = 0;
+  STAPPEN.slice(i + 1).forEach(m => { const b = t.bevestigd[m]; if (b && b.ok) { t.bevestigd[m] = { ok: false, op: b.op, reden: `Stap ${i + 1} (${STAPNAAM[k]}) is na uw bevestiging gewijzigd. Controleer deze stap en bevestig hem opnieuw.` }; n++; } });
+  return n > 0;
+}
 function laden() {
-  try { const j = JSON.parse(localStorage.getItem(LS) || 'null'); if (j && j.reizen) DB = j; } catch { opslagOK = false; }
+  let ruw = null; try { ruw = localStorage.getItem(LS); } catch { opslagOK = false; }
+  if (ruw) {
+    try { const j = JSON.parse(ruw); if (!j || !j.reizen) throw new Error('geen reizen'); DB = j; }
+    catch { opslagRuw = ruw; try { localStorage.setItem(LS + '_kapot', ruw); } catch { } }
+  }
   Object.values(DB.reizen).forEach(migreer);
   if (!DB.actief || !DB.reizen[DB.actief]) DB.actief = Object.keys(DB.reizen)[0] || null;
 }
@@ -796,15 +808,32 @@ function routeLegs(t, order) {
   leg(prev, pn, ei, ei && t.route.eind ? (t.route.eind.plaats || 'eind') : (t.route.start ? t.route.start.plaats : ''), null);
   return L;
 }
-function verblijvenUitStops(t) {
+function gewenstVerblijven(t) {
   const gewenst = []; let datum = t.reis.vertrek;
+  if (!okD(datum)) return gewenst;
   t.stops.filter(x => x.plaats && num(x.nachten) > 0).forEach(x => { const tot = addD(datum, +x.nachten); gewenst.push({ plaats: x.plaats, van: datum, tot }); datum = tot; });
+  return gewenst;
+}
+const verblijfZelfde = (h, g) => h.plaats === g.plaats && h.van === g.van && h.tot === g.tot;
+function verblijvenUitStops(t) {
+  const gewenst = gewenstVerblijven(t);
   const leeg = h => !h.naam && h.gekozen == null && h.opties.every(o => !o.naam && num(o.prijs) == null);
-  const zelfde = (h, g) => h.plaats === g.plaats && h.van === g.van && h.tot === g.tot;
-  t.hotels.lijst = t.hotels.lijst.filter(h => gewenst.some(g => zelfde(h, g)) || !leeg(h));
-  gewenst.forEach(g => { if (!t.hotels.lijst.some(h => zelfde(h, g))) { const h = nieuwVerblijf(); Object.assign(h, g); h.kamers = num(t.hotels.crit.kamers) || 1; t.hotels.lijst.push(h); } });
+  t.hotels.lijst = t.hotels.lijst.filter(h => gewenst.some(g => verblijfZelfde(h, g)) || !leeg(h));
+  gewenst.forEach(g => { if (!t.hotels.lijst.some(h => verblijfZelfde(h, g))) { const h = nieuwVerblijf(); Object.assign(h, g); h.kamers = num(t.hotels.crit.kamers) || 1; t.hotels.lijst.push(h); } });
   t.hotels.lijst.sort((a, b) => (a.van || '').localeCompare(b.van || ''));
 }
+/* waarschuwingen als dagen of verblijven niet (meer) bij de reisdata en de nachten per plaats passen */
+function datumCheck(t) {
+  const w = [], r = t.reis;
+  if (okD(r.vertrek) && okD(r.terug) && t.dagen.length) {
+    const n = diffD(r.terug, r.vertrek) + 1, a = t.dagen[0].datum, z = t.dagen[t.dagen.length - 1].datum;
+    if (t.dagen.length !== n || a !== r.vertrek || z !== r.terug) w.push(`De ${t.dagen.length} dagen in de route passen niet bij de reisdata (${dFmt(r.vertrek)} t/m ${dFmt(r.terug)}, ${n} dagen). Pas de dagen aan of maak ze opnieuw aan; dagen met dagboek of foto’s blijven staan tot u ze zelf verwijdert.`);
+  }
+  const gewenst = gewenstVerblijven(t);
+  t.hotels.lijst.forEach(h => { if (gewenst.length && !gewenst.some(g => verblijfZelfde(h, g))) w.push(`Verblijf ${h.plaats || '(zonder plaats)'}${h.van ? ' ' + dFmt(h.van) + ' – ' + dFmt(h.tot) : ''}${h.naam ? ' (' + h.naam + ')' : ''} hoort niet meer bij de reisdata en de nachten per plaats. Controleer of u het nog nodig hebt.`); });
+  return w;
+}
+const datumBanner = t => { const w = datumCheck(t); return w.length ? `<div class="banner">${w.map(esc).join('<br>')}</div>` : ''; };
 function overLimiet(t, d) {
   const mk = num(t.gids.maxKm), mu = num(t.gids.maxUren), m = [];
   if (mk != null && num(d.km) != null && d.km > mk) m.push(`${NF.format(d.km)} km is meer dan de limiet van ${NF.format(mk)} km`);
@@ -983,7 +1012,7 @@ const autoSectie = () => {
     </div>` : `<h3>Trein en bus</h3><div class="grid">${fld('auto.ovWens', 'Welke ritten met trein of bus? (van–naar, datum)', 'a', { w: 1, rows: 3 })}${fld('auto.ovKosten', `Totale kosten trein en bus (${esc(t.reis.valuta)})`, 'n', { min: 0 })}</div><div class="box" data-calc="vervoerVergelijk"></div><p class="noot">Boek treinen en bussen bij de vervoerder zelf (nationale spoorwegen of busmaatschappij) en noteer prijs en datum. Zonder huurauto vervallen de autokosten.</p>`) + kBox('Auto'));
 };
 
-VIEWS.auto = () => nachtenSectie() + autoSectie();
+VIEWS.auto = () => datumBanner(T()) + nachtenSectie() + autoSectie();
 
 const JN = [['ja', 'ja, nodig'], ['nee', 'nee, niet nodig']];
 function optieVelden(i, k) {
@@ -1019,7 +1048,7 @@ function hotelBrief(t, i) {
 
 VIEWS.verblijf = () => {
   const t = T(), c = t.hotels.crit;
-  let h = sectie('3 Hotels: criteria', 'De data staan vast (uit de vlucht). Stel hier in waaraan een hotel moet voldoen. Veiligheid is altijd een eis; een hotel met aandachtspunten of onvoldoende veiligheidsinformatie wordt niet stilzwijgend goedgekeurd.',
+  let h = datumBanner(t) + sectie('3 Hotels: criteria', 'De data staan vast (uit de vlucht). Stel hier in waaraan een hotel moet voldoen. Veiligheid is altijd een eis; een hotel met aandachtspunten of onvoldoende veiligheidsinformatie wordt niet stilzwijgend goedgekeurd.',
     `<div class="grid">
       ${persVeld('hotels.personen', t, 'Gebruikt voor ontbijtkosten.')}${fld('hotels.crit.kamers', 'Aantal kamers', 'n', { min: 1 })}
       ${fld('hotels.crit.maxPrijs', `Maximumprijs per kamer per nacht, alles inbegrepen (${esc(t.reis.valuta)})`, 'n', { min: 0 })}${fld('hotels.crit.maxUitz', `Absoluut maximum bij uitzondering (${esc(t.reis.valuta)})`, 'n', { min: 0, h: 'Alleen na uw bevestiging per plaats.' })}
@@ -1106,7 +1135,7 @@ VIEWS.gids = () => {
 
 VIEWS.route = () => {
   const t = T();
-  let h = sectie('Route in één oogopslag', `Maak de dagen aan uit de reisdata en vul per dag plaats, afstand en rijtijd in. Afstanden en rijtijden komen uit uw eigen invoer of uit Google Maps (link per dag); de app berekent ze niet zelf. Tijden zijn altijd lokaal.`,
+  let h = datumBanner(t) + sectie('Route in één oogopslag', `Maak de dagen aan uit de reisdata en vul per dag plaats, afstand en rijtijd in. Afstanden en rijtijden komen uit uw eigen invoer of uit Google Maps (link per dag); de app berekent ze niet zelf. Tijden zijn altijd lokaal.`,
     `<div class="rij"><button class="prim" data-a="maakDagen">Dagen aanmaken uit reisdata</button><button data-a="add" data-p="dagen" data-n="dag">+ Dag toevoegen</button><button data-a="geoAlle">Locaties en tijdzones opzoeken</button><a class="knop" target="_blank" rel="noopener" href="${esc(maps(...[...new Set(t.dagen.map(d => d.plaats).filter(Boolean))].slice(0, 9)))}">Hele route in Google Maps</a></div><div id="geoUit"></div>`);
   if (t.dagen.length) {
     h += `<section class="card"><h2>Dagen</h2><table class="rtab"><thead><tr><th>Dag</th><th>Datum</th><th>Plaats</th><th>Type</th><th>km</th><th>Rijtijd (uren)</th><th>Tijdzone</th><th>Locatie</th><th></th></tr></thead><tbody>` +
@@ -1116,6 +1145,7 @@ VIEWS.route = () => {
       B.map(b => `<tr><td data-l="Dag(en)">${b.van === b.tot ? b.van + 1 : (b.van + 1) + '–' + (b.tot + 1)}</td><td data-l="Datum">${b.van === b.tot ? dFmt(t.dagen[b.van].datum) : dFmt(t.dagen[b.van].datum) + ' – ' + dFmt(t.dagen[b.tot].datum)}</td><td data-l="Plaats">${esc(b.plaats || '?')}</td><td class="r" data-l="Nachten">${b.nachten}</td><td class="r" data-l="Afstand">${b.km ? NF.format(b.km) + ' km' + (t.reis.toonMijl ? kmMi(b.km) : '') : '—'}</td><td class="r" data-l="Rijtijd">${b.uren ? urenFmt(b.uren) : '—'}</td><td data-l="Tijdzone">${esc(b.tz || '—')}</td></tr>`).join('') +
       `<tr class="totaal"><td colspan="3">Totaal</td><td class="r">${sum(B.map(b => b.nachten))}</td><td class="r">${NF.format(totaalKm(t))} km</td><td class="r">${urenFmt(sum(t.dagen.map(d => num(d.uren) || 0)))}</td><td></td></tr></tbody></table>
       <p class="noot">Rijtijd is netto (zonder pauzes, verkeer en stops). Een nacht telt in de plaats waar u slaapt; de vertrekdag heeft geen nacht.</p></section>`;
+    if ((t.dagenPrullenbak || []).length) h += `<section class="card"><h2>Verwijderde dagen</h2><table class="rtab"><tbody>${t.dagenPrullenbak.map((x, i) => `<tr><td>${esc(dFmt(x.datum) || 'dag')} ${esc(x.plaats || '')} <span class="noot">(${x.dagboek.fotos.length} foto’s)</span></td><td><button class="klein" data-a="dagHerstel" data-i="${i}">Herstellen</button> <button class="klein gevaar" data-a="dagWis" data-i="${i}">Definitief wissen</button></td></tr>`).join('')}</tbody></table></section>`;
     h += `<section class="card"><h2>Routekaart (schematisch)</h2>${kaartSVG(t)}<p class="noot">Schematische kaart zonder achtergrondkaart, gebaseerd op de opgezochte locaties. Gebruik de Google Maps-links voor navigatie.</p></section>`;
   }
   return h;
@@ -1501,7 +1531,7 @@ const CALC = {
     const t = T(), k = e.k, i = STAPPEN.indexOf(k), st = t.bevestigd[k] || {}, S = voortgang(t).find(x => x.naam === STAPCHK[k]), mis = S ? S.ontbreekt : [], vol = STAPPEN[i + 1], laatste = !vol;
     if (st.ok) return `<h2>✔ Stap ${i + 1} (${esc(STAPNAAM[k])}) is door u bevestigd</h2><p class="noot">Bevestigd op ${esc(new Date(st.op).toLocaleString('nl-NL'))}.</p>` +
       (st.gewijzigd ? `<div class="banner">U hebt na de bevestiging iets gewijzigd. Bevestig opnieuw om dit vast te leggen.</div><div class="rij"><button class="prim" data-a="bevestig" data-s="${k}">Bevestig stap ${i + 1} opnieuw</button></div>` : (laatste ? '' : `<div class="rij"><button class="prim" data-a="tab" data-t="${vol}">Naar stap ${i + 2}: ${esc(STAPNAAM[vol])} →</button></div>`));
-    return `<h2>Stap ${i + 1} van ${STAPPEN.length}: ${esc(STAPNAAM[k])} bevestigen</h2><p class="noot">Controleer de gegevens hierboven. ${laatste ? 'Dit is de laatste planningsstap.' : `Pas nadat u bevestigt, opent stap ${i + 2} (${esc(STAPNAAM[vol])}); tot dan blijft die vergrendeld.`}</p>${mis.length ? `<div class="banner">Nog niet ingevuld: ${mis.map(esc).join(', ')}. U kunt toch bevestigen, maar dit onderdeel is dan minder nauwkeurig.</div>` : ''}<div class="rij"><button class="prim" data-a="bevestig" data-s="${k}">Ik bevestig stap ${i + 1}${laatste ? '' : ' en ga naar ' + esc(STAPNAAM[vol])} →</button></div>`;
+    return `<h2>Stap ${i + 1} van ${STAPPEN.length}: ${esc(STAPNAAM[k])} bevestigen</h2>${st.reden ? `<div class="banner">${esc(st.reden)}</div>` : ''}<p class="noot">Controleer de gegevens hierboven. ${laatste ? 'Dit is de laatste planningsstap.' : `Pas nadat u bevestigt, opent stap ${i + 2} (${esc(STAPNAAM[vol])}); tot dan blijft die vergrendeld.`}</p>${mis.length ? `<div class="banner">Nog niet ingevuld: ${mis.map(esc).join(', ')}. U kunt toch bevestigen, maar dit onderdeel is dan minder nauwkeurig.</div>` : ''}<div class="rij"><button class="prim" data-a="bevestig" data-s="${k}">Ik bevestig stap ${i + 1}${laatste ? '' : ' en ga naar ' + esc(STAPNAAM[vol])} →</button></div>`;
   },
   autoTijden: () => {
     const t = T(), a = t.auto, v = t.vlucht; if (!a.nodig) return 'Geen huurauto: geen ophaal- en inlevertijd nodig.';
@@ -1597,7 +1627,7 @@ const CALC = {
   dagbudget: e => { const t = T(), d = t.dagen[+e.i]; if (!d) return ''; const b = dagBudget(t, d); return `<b>Dagbudget (${personen(t)} pers.):</b> activiteiten ${b.act == null ? 'onbekend' : mny(b.act)}${b.onb ? ` <span class="let">(+${b.onb} onderdeel/onderdelen zonder prijs)</span>` : ''} · eten ${b.eten == null ? 'onbekend' : mny(b.eten)} · overig ${b.ov == null ? '—' : mny(b.ov)} · <b>totaal bekend ${mny(b.tot)}</b><div class="noot">Onbekende bedragen zijn niet als nul meegerekend.</div>`; },
   rekenhulp: () => { const l = T().valutaLokaal; return l.koers ? `1 ${T().reis.valuta} = ${l.koers} ${l.code} (${dFmt(l.datum)}, ${l.bron || 'bron onbekend'})` : 'Nog geen koers: haal hem op of vul hem in. Zonder koers worden bedragen in lokale valuta niet meegeteld.'; }
 };
-function refreshCalc() { const t = T(); if (!t) return; $$('[data-calc]').forEach(e => { try { e.innerHTML = CALC[e.dataset.calc](e.dataset); } catch (x) { e.textContent = ''; } }); }
+function refreshCalc() { const t = T(); if (!t) return; $$('[data-calc]').forEach(e => { try { e.innerHTML = CALC[e.dataset.calc](e.dataset); } catch (x) { console.warn('berekening mislukt', e.dataset.calc, x); e.textContent = 'Deze berekening kon niet worden getoond. Controleer de ingevulde gegevens.'; } }); }
 
 /* ====================== Acties ====================== */
 const A = {};
@@ -1608,7 +1638,20 @@ A.tab = b => { tab = b.dataset.t; render(); scrollTo(0, 0); };
 A.nieuw = () => { const n = prompt('Naam van de reis:', 'Mijn rondreis'); if (!n) return; const t = nieuweReis(n); DB.reizen[t.id] = t; DB.actief = t.id; opslaan(); tab = 'vlucht'; render(); };
 A.demo = () => { const t = demoReis(); DB.reizen[t.id] = t; DB.actief = t.id; opslaan(); tab = 'start'; render(); melding('Demo-reis geladen. Alle gegevens zijn verzonnen.'); };
 A.add = b => { const arr = getP(T(), b.dataset.p); const n = b.dataset.n === 'dag' ? nieuweDag(arr.length ? addD(arr[arr.length - 1].datum || iso(new Date()), 1) : T().reis.vertrek || iso(new Date())) : NIEUW[b.dataset.n](); arr.push(n); opslaan(); rerender(); };
-A.del = b => { if (!confirm('Verwijderen?')) return; const arr = getP(T(), b.dataset.p), i = +b.dataset.i; const x = arr[i]; if (x && x.dagboek) [...x.dagboek.fotos, ...(x.dagboek.prullenbak || [])].forEach(f => fotoDel(f.id)); if (x && x.opties) x.opties.forEach(o => { if (o.foto) fotoDel(o.foto); }); arr.splice(i, 1); if (b.dataset.p === 'dagen') dagSel = 0; opslaan(); rerender(); };
+const fotoIds = t => { const ids = new Set(); const d = x => { if (x && x.dagboek) [...(x.dagboek.fotos || []), ...(x.dagboek.prullenbak || [])].forEach(f => f && f.id && ids.add(f.id)); }; (t.dagen || []).forEach(d); (t.dagenPrullenbak || []).forEach(d); ((t.hotels && t.hotels.lijst) || []).forEach(h => { if (h.foto) ids.add(h.foto); (h.opties || []).forEach(o => { if (o.foto) ids.add(o.foto); }); }); if (t.verslag && t.verslag.omslag) ids.add(t.verslag.omslag); return [...ids]; };
+A.del = b => {
+  const arr = getP(T(), b.dataset.p), i = +b.dataset.i, x = arr[i];
+  if (b.dataset.p === 'dagen' && x) {
+    const nf = (x.dagboek ? x.dagboek.fotos.length : 0), tekst = x.dagboek ? Object.entries(x.dagboek).some(([k, v]) => typeof v === 'string' && v.trim()) : false;
+    if (!confirm(`Dag ${i + 1}${x.datum ? ' (' + dFmt(x.datum) + ')' : ''}${x.plaats ? ' in ' + x.plaats : ''} verwijderen?\n${nf} foto(’s)${tekst ? ' en dagboektekst' : ''} gaan mee. De dag komt in de prullenbak en is te herstellen onder het dagenoverzicht.`)) return;
+    (T().dagenPrullenbak = T().dagenPrullenbak || []).push(x); arr.splice(i, 1); dagSel = 0; opslaan(); rerender(); melding('Dag verwijderd. Herstellen kan onder “Verwijderde dagen”.'); return;
+  }
+  if (!confirm('Verwijderen?')) return;
+  if (x && x.opties) x.opties.forEach(o => { if (o.foto) fotoDel(o.foto).catch(() => { }); });
+  arr.splice(i, 1); opslaan(); rerender();
+};
+A.dagHerstel = b => { const t = T(), [x] = t.dagenPrullenbak.splice(+b.dataset.i, 1); if (!x) return; t.dagen.push(x); t.dagen.sort((a, c) => (a.datum || '').localeCompare(c.datum || '')); opslaan(); rerender(); melding('Dag hersteld.'); };
+A.dagWis = async b => { const t = T(), x = t.dagenPrullenbak[+b.dataset.i]; if (!x || !confirm('Deze dag met alle foto’s definitief wissen? Dit kan niet ongedaan worden gemaakt.')) return; t.dagenPrullenbak.splice(+b.dataset.i, 1); for (const f of [...x.dagboek.fotos, ...(x.dagboek.prullenbak || [])]) await fotoDel(f.id).catch(() => { }); opslaan(); rerender(); };
 A.omhoog = b => { const arr = getP(T(), b.dataset.p), i = +b.dataset.i; if (i > 0) { [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]]; opslaan(); rerender(); } };
 A.omlaag = b => { const arr = getP(T(), b.dataset.p), i = +b.dataset.i; if (i < arr.length - 1) { [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]]; opslaan(); rerender(); } };
 A.maakDagen = () => {
@@ -1750,7 +1793,7 @@ A.boekHTML = async () => {
 function download(blob, naam) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = naam; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
 A.export = async b => {
   const met = b.dataset.f === '1', uit = { versie: 1, gemaakt: new Date().toISOString(), actief: DB.actief, reizen: DB.reizen, fotos: {} };
-  if (met) for (const t of Object.values(DB.reizen)) for (const d of t.dagen) for (const f of [...d.dagboek.fotos, ...(d.dagboek.prullenbak || [])]) { try { const bl = await fotoGet(f.id); if (bl) uit.fotos[f.id] = await blobNaarData(bl); } catch { } }
+  if (met) for (const t of Object.values(DB.reizen)) for (const id of fotoIds(t)) { try { const bl = await fotoGet(id); if (bl) uit.fotos[id] = await blobNaarData(bl); } catch { } }
   download(new Blob([JSON.stringify(uit)], { type: 'application/json' }), 'rondreizen-backup-' + iso(new Date()) + '.json'); melding('Back-up gedownload. Bewaar hem buiten de openbare repo.');
 };
 A.importeer = async el => {
@@ -1768,8 +1811,9 @@ A.importeer = async el => {
   } catch (e) { melding('Inlezen mislukt: ' + e.message, true); }
   el.value = '';
 };
+A.ruwDownload = () => { const tekst = opslagRuw || JSON.stringify(DB); download(new Blob([tekst], { type: 'application/json' }), 'rondreizen-ruwe-gegevens-' + iso(new Date()) + '.json'); melding('Ruwe gegevens gedownload (zonder foto’s). Bewaar het bestand buiten de openbare repo.'); };
 A.persist = async () => { try { const ok = await navigator.storage.persist(); melding(ok ? 'Opslag is nu beschermd.' : 'De browser staat dit niet toe (dat kan per apparaat verschillen).', !ok); } catch { melding('Niet beschikbaar in deze browser.', true); } };
-A.reisDel = async () => { const t = T(); if (!confirm(`“${t.naam}” definitief verwijderen, inclusief foto’s? Maak eerst een back-up als u twijfelt.`)) return; for (const d of t.dagen) for (const f of [...d.dagboek.fotos, ...(d.dagboek.prullenbak || [])]) await fotoDel(f.id).catch(() => { }); delete DB.reizen[t.id]; DB.actief = Object.keys(DB.reizen)[0] || null; opslaan(); tab = 'start'; render(); };
+A.reisDel = async () => { const t = T(); if (!confirm(`“${t.naam}” definitief verwijderen, inclusief foto’s? Maak eerst een back-up als u twijfelt.`)) return; for (const id of fotoIds(t)) await fotoDel(id).catch(() => { }); delete DB.reizen[t.id]; DB.actief = Object.keys(DB.reizen)[0] || null; opslaan(); tab = 'start'; render(); };
 const dagIdx = b => b.dataset.d !== undefined ? +b.dataset.d : dagSel;
 async function bewaarFoto(blob, di) { const id = uid(); await fotoPut(id, blob); T().dagen[di].dagboek.fotos.push({ id, cap: '' }); return id; }
 const focusCap = () => setTimeout(() => { const x = $$('input[data-b$=".cap"]').find(e => !e.value); if (x) x.focus(); }, 80);
@@ -1903,7 +1947,7 @@ app.addEventListener('input', e => {
   if (el.dataset.ch === 'rekenhulp') return A.rekenhulp(el);
   if (el.dataset.wk !== undefined) { const v = num(el.value); if (v == null) delete T().werkelijk[el.dataset.wk]; else T().werkelijk[el.dataset.wk] = v; opslaan(); return; }
   if (el.dataset.b === undefined) return;
-  setP(T(), el.dataset.b, el.type === 'checkbox' ? el.checked : el.type === 'number' ? num(el.value) : el.value); if (el.dataset.b === 'auto.verzekeringKeuze') { try { localStorage.setItem('rr_auto_verz', el.value); } catch { } } hooks(el.dataset.b); { const bv = T().bevestigd[tab]; if (bv && bv.ok && !bv.gewijzigd) bv.gewijzigd = true; } syncDatums(T()); opslaan(); refreshCalc();
+  setP(T(), el.dataset.b, el.type === 'checkbox' ? el.checked : el.type === 'number' ? num(el.value) : el.value); if (el.dataset.b === 'auto.verzekeringKeuze') { try { localStorage.setItem('rr_auto_verz', el.value); } catch { } } hooks(el.dataset.b); { const bv = T().bevestigd[tab]; if (bv && bv.ok && !bv.gewijzigd) bv.gewijzigd = true; resetLater(T(), tab, el.dataset.b); } syncDatums(T()); opslaan(); refreshCalc();
 });
 app.addEventListener('change', e => {
   const el = e.target;
@@ -2091,6 +2135,13 @@ function vraagtekens() {
 app.addEventListener('click', e => { const b = e.target.closest('.qm'); if (!b) return; e.preventDefault(); const d = document.getElementById(b.getAttribute('aria-controls')); const open = d.hidden; d.hidden = !open; b.setAttribute('aria-expanded', open); open ? qOpen.add(b.dataset.q) : qOpen.delete(b.dataset.q); });
 
 function render() {
+  try { renderBinnen(); }
+  catch (e) {
+    console.warn('render mislukt', e);
+    app.innerHTML = `<div class="banner fout"><b>Er ging iets mis bij het tonen van dit scherm.</b> Uw gegevens zijn niet gewist. Download eerst de ruwe gegevens (voor de zekerheid), probeer dan een ander tabblad of ververs de pagina.<div class="rij"><button class="prim" data-a="ruwDownload">Ruwe gegevens downloaden</button><button data-a="tab" data-t="start">Naar Start</button></div><p class="noot">Technische melding: ${esc(String(e && e.message || e))}</p></div>`;
+  }
+}
+function renderBinnen() {
   const t = T(); if (t) syncDatums(t);
   $('#reisKeuze').innerHTML = Object.values(DB.reizen).map(x => `<option value="${x.id}" ${x.id === DB.actief ? 'selected' : ''}>${esc(x.naam)}</option>`).join('') || '<option>(geen reis)</option>';
   if (t && vergrendeld(tab) && !toegang(t, tab)) { const h = huidigeStap(t); melding(`Bevestig eerst stap ${STAPPEN.indexOf(h) + 1} (${STAPNAAM[h]}) voordat u verder gaat.`, true); tab = h; }
@@ -2101,6 +2152,7 @@ function render() {
   if (t && toegang(t, 'dag') && tab !== 'boek') pre += herinneringBanner(t);
   if (t && tab !== 'boek') pre += '<div class="rij noprint" style="justify-content:flex-end;margin:0 0 4px"><button data-a="printBlad">🖨 Dit blad afdrukken / opslaan als PDF</button></div>';
   if (!navigator.onLine) pre += '<div class="banner noprint">U bent offline: weer en koersen kunnen niet worden opgehaald. Getoond wordt de laatst opgehaalde informatie met de datum erbij.</div>';
+  if (opslagRuw) pre += '<div class="banner fout noprint">De opgeslagen gegevens in deze browser konden niet worden gelezen. Er is een kopie bewaard. <button class="klein" data-a="ruwDownload">Ruwe gegevens downloaden</button> Maak daarna pas een nieuwe reis; die vervangt de gewone opslag, niet de kopie.</div>';
   if (!opslagOK) pre += '<div class="banner fout noprint">Opslaan in de browser werkt niet (privévenster of geblokkeerd). Wijzigingen gaan verloren: maak een back-up.</div>';
   app.innerHTML = pre + VIEWS[tab]();
   refreshCalc(); laadFotos(); vraagtekens();
@@ -2135,7 +2187,7 @@ render();
 /* Terug-knop van de telefoon/browser: het scherm volgt het adres (#tabblad) */
 window.addEventListener('hashchange', () => { const h = (location.hash || '').slice(1); if (h === tab) return; tab = VIEWS[h] ? h : 'start'; render(); scrollTo(0, 0); });
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => { });
-window.__rr = { fotoGet, verdeelFotos, dagVandaag, opslaan, luchthavensBijPlaats, aantalLuchthavens: LUCHTHAVENS.length, bereidPrint, kiesBoekDeel, herprijs, voorstelVolgorde, routeScore, routeLegs, hotelToets, prijsEff, kostenRegels, kostenSom, hotelOordeel, tzOffsetMin, tzWissel, DB: () => DB, T, demoReis, nieuweReis, blokken, dagBudget };
+window.__rr = { fotoGet, verdeelFotos, dagVandaag, opslaan, luchthavensBijPlaats, aantalLuchthavens: LUCHTHAVENS.length, bereidPrint, kiesBoekDeel, herprijs, voorstelVolgorde, routeScore, routeLegs, hotelToets, prijsEff, kostenRegels, kostenSom, hotelOordeel, A, fotoIds, fotoPut, datumCheck, resetLater, render, tzOffsetMin, tzWissel, DB: () => DB, T, demoReis, nieuweReis, blokken, dagBudget };
 </script>
 </body>
 </html>
