@@ -617,6 +617,26 @@ check('overstap die minder dan € 200 goedkoper is wordt gemeld', /minstens €
 await page.evaluate(() => { __rr.T().vlucht.directPrijs = 1300; __rr.render(); });
 check('overstap die € 300 goedkoper is wordt niet gemeld', !/minstens € 200 voordeel/.test(await page.textContent('[data-calc=vluchtCheck]')));
 
+console.log('Doorlichting 13: plaats van een dag wijzigen wist locatie en weer');
+await page.evaluate(() => { location.hash = 'start'; }); await page.reload(); await page.click('[data-a=demo]');
+await page.evaluate(() => { const d = __rr.T().dagen[2]; d.geo = { lat: 1, lon: 2, naam: 'x' }; d.tz = 'Europe/Lisbon'; d.weer = { type: 'voorspelling' }; location.hash = 'route'; });
+await page.reload(); await page.waitForTimeout(150);
+await page.fill('[data-b="dagen.2.plaats"]', 'Coimbra'); await page.waitForTimeout(100);
+check('andere plaats wist oude coördinaten, tijdzone en weer van die dag', await page.evaluate(() => { const d = __rr.T().dagen[2]; return d.geo === null && d.tz === '' && d.weer === null; }));
+
+console.log('Doorlichting 14: hotelwaarschuwingen met één rekenregel');
+await page.evaluate(() => { location.hash = 'start'; }); await page.reload(); await page.click('[data-a=demo]');
+{
+  const w = await page.evaluate(() => { const t = __rr.T(), h = t.hotels.lijst[0], uit = []; const tekst = () => __rr.waarschuwingen(t).map(x => x[1]).filter(x => /Lissabon/.test(x)).join('|');
+    uit.push(tekst()); h.uitzondering = true; uit.push(tekst()); h.uitzondering = false;
+    h.annuleerTot = '2026-01-01'; h.status = 'idee'; uit.push(tekst()); const kl = __rr.waarschuwingen(t).find(x => /verlopen/.test(x[1])); uit.push(kl ? kl[0] : 'geen');
+    h.status = 'geboekt'; uit.push(tekst()); return uit; });
+  check('prijs alles inbegrepen (95 + 15 parkeren) boven € 100 geeft een waarschuwing', /110 per nacht \(alles inbegrepen\)|110.*boven het maximum/.test(w[0]), w[0]);
+  check('bevestigde uitzondering haalt de prijswaarschuwing weg', !/alles inbegrepen\) is boven het maximum/.test(w[1]));
+  check('verlopen annuleerperiode vóór vertrek is geel (let), niet rood', w[3] === 'let', w[3]);
+  check('na definitieve boeking geen melding over verlopen annuleerperiode', !/verlopen/.test(w[4]));
+}
+
 check('geen scriptfouten in de console', consoleFouten.length === 0, consoleFouten.join(' | '));
 await browser.close();
 console.log(`\n${ok} geslaagd, ${fouten} mislukt`);
