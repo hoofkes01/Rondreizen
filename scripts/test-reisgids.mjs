@@ -248,7 +248,8 @@ check('lege reis: geen bedragen verzonnen (geen € 0-posten behalve eigen invoe
 
 
 console.log('Nieuwe vluchtflow: zoekopdracht, gekozen vlucht, data, auto en nachten');
-await page.click('[data-t=vlucht]');
+check('nieuwe reis start met vaste voorkeuren: 4 vertrekluchthavens, 21 tot 25 dagen, max 14 uur', await page.evaluate(() => { const v = __rr.T().vlucht; return v.zoekVan === 'FRA, DUS, AMS, BRU' && v.dagenMin === 21 && v.dagenMax === 25 && v.maxUren === 14; }));
+await page.evaluate(() => { __rr.T().vlucht.zoekVan = ''; }); await page.reload(); await page.click('[data-t=vlucht]');
 for (const k of ['auto', 'verblijf', 'route']) { await page.click(`[data-t=${k}]`, { force: true }); }
 check('latere stappen zijn vergrendeld zolang stap 1 niet is bevestigd', (await page.textContent('#tabs .act')).includes('1 Vlucht') && /Bevestig eerst stap 1/.test(await page.textContent('#melding')));
 check('vergrendelde tabbladen zijn zichtbaar gemarkeerd (2 stappen en 5 onderdelen van de reisgids)', (await page.locator('#tabs button.slot').count()) === 7);
@@ -466,7 +467,7 @@ check('andere reis start met de basisdekking als standaard', await page.evaluate
 
 
 console.log('Meerdere vertrek- en aankomstluchthavens kiezen');
-await page.evaluate(() => { location.hash = 'vlucht'; }); await page.reload();
+await page.evaluate(() => { __rr.T().vlucht.zoekVan = ''; location.hash = 'vlucht'; }); await page.reload();
 const lhVan = async x => { await page.fill('#in_zoekVan', x); await page.click('[data-a=luchthavenToe][data-f=zoekVan]'); await page.waitForTimeout(80); };
 await lhVan('Amsterdam'); await lhVan('  bru '); await lhVan('Frankfurt');
 let van = await page.evaluate(() => __rr.T().vlucht.zoekVan);
@@ -603,6 +604,18 @@ check('herinnering verdwijnt na een recente back-up', !(await page.textContent('
 
 console.log('Doorlichting 11: literprijs niet verzonnen');
 check('nieuwe reis start zonder literprijs; brandstof naar luchthaven blijft onbekend', await page.evaluate(() => { const t = __rr.nieuweReis('x'); t.vlucht.literprijs === null; const R = __rr.kostenRegels(t); return t.vlucht.literprijs === null && R.find(x => x.key === 'vlucht-brandstof').b === null; }));
+
+console.log('Doorlichting 12: vaste voorkeuren vluchten gecontroleerd');
+await page.evaluate(() => { location.hash = 'start'; }); await page.reload(); await page.click('[data-a=demo]');
+await page.evaluate(() => { const t = __rr.T(), v = t.vlucht; v.vliegUren = 16; v.stops = '1 / 0'; v.directPrijs = null; v.prijs = 1000; v.prijsPer = 'groep'; v.prijsValuta = 'EUR'; location.hash = 'vlucht'; return 1; });
+await page.reload(); await page.waitForTimeout(150);
+let vtx = await page.textContent('[data-calc=vluchtCheck]');
+check('vliegtijd boven het maximum geeft een waarschuwing', /16 uur is meer dan uw maximum van 14/.test(vtx), vtx);
+check('overstap zonder rechtstreekse referentieprijs vraagt om die prijs', /prijs van de beste rechtstreekse vlucht/.test(vtx));
+await page.evaluate(() => { __rr.T().vlucht.directPrijs = 1100; __rr.render(); });
+check('overstap die minder dan € 200 goedkoper is wordt gemeld', /minstens € 200 voordeel/.test(await page.textContent('[data-calc=vluchtCheck]')));
+await page.evaluate(() => { __rr.T().vlucht.directPrijs = 1300; __rr.render(); });
+check('overstap die € 300 goedkoper is wordt niet gemeld', !/minstens € 200 voordeel/.test(await page.textContent('[data-calc=vluchtCheck]')));
 
 check('geen scriptfouten in de console', consoleFouten.length === 0, consoleFouten.join(' | '));
 await browser.close();
