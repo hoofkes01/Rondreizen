@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src blob:; connect-src 'self' data: blob: https://geocoding-api.open-meteo.com https://api.open-meteo.com https://archive-api.open-meteo.com https://api.frankfurter.dev; worker-src 'self'; manifest-src 'self'; form-action https://get-roam.com; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src blob:; connect-src 'self' data: blob: https://geocoding-api.open-meteo.com https://api.open-meteo.com https://archive-api.open-meteo.com https://api.frankfurter.dev; worker-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#0b6bcb">
 <link rel="manifest" href="manifest.webmanifest">
@@ -1621,8 +1621,8 @@ const CALC = {
     if (t.reis.kind > 0) w.push(`Get-Roam kent alleen volwassenen: de ${t.reis.kind} kind(eren) staan niet in de zoekopdracht; controleer de prijs voor het hele gezelschap bij de boeking.`);
     return `<b>Zoekopdracht voor Get-Roam</b>${ontbr.length ? `<div class="banner">Nog in te vullen: ${ontbr.join(', ')}.</div>` : ''}${w.map(x => `<div class="banner">${esc(x)}</div>`).join('')}
       <table class="rtab"><thead><tr><th>Veld in Get-Roam</th><th>Waarde</th><th></th></tr></thead><tbody>${rij.map(r => `<tr><td data-l="Veld">${esc(r[0])}</td><td data-l="Waarde">${r[1] === '' ? '<span class="noot">—</span>' : '<b>' + esc(r[1]) + '</b>'}</td><td>${r[1] === '' ? '' : `<button class="klein" data-a="kopie" data-v="${esc(r[1])}">Kopieer</button>`}</td></tr>`).join('')}</tbody></table>
-      <div class="rij"><a class="knop" target="_blank" rel="noopener" href="${ROAM}">Open Get-Roam flexible search ↗</a><button class="prim" data-a="roamZoek" ${ontbr.length ? 'disabled' : ''}>Zoek in Get-Roam (al ingevuld) ↗</button></div>
-      <p class="noot">De knop stuurt uw gegevens als zoekopdracht naar Get-Roam en opent de uitkomsten in een nieuw tabblad. Ziet u daar geen resultaten of een leeg formulier? Open dan Get-Roam met de andere knop en gebruik de kopieerknoppen per veld.</p>
+      <div class="rij"><a class="knop" target="_blank" rel="noopener" href="${ROAM}">Open Get-Roam flexible search ↗</a></div>
+      <p class="noot">Get-Roam laat zich niet vooraf invullen vanuit een andere pagina (hun formulier is beveiligd, gecontroleerd 29-11-2026). Open Get-Roam en neem de waarden hierboven over; per regel is er een kopieerknop.</p>
       <p class="noot">Get-Roam toont prijzen in dollars en heeft geen bagagefilter. Vul na het zoeken de goedkoopste uitkomst hieronder in bij stap 2.</p>`;
   },
   vluchtCheck: () => {
@@ -1775,24 +1775,6 @@ A.luchthavensVullen = () => {
   const n = voegToe('zoekNaar', r.lijst.map(x => x.code)); opslaan(); rerender(); melding(`${n} luchthaven(s) toegevoegd binnen ${num(v.straal) || 500} km van ${r.voorkeur[1]}.`);
 };
 A.vasteVertrek = () => { voegToe('zoekVan', ['FRA', 'DUS', 'AMS', 'BRU']); opslaan(); rerender(); };
-/* stuurt de zoekopdracht als formulier (POST) naar Get-Roam: dezelfde veldnamen als hun eigen formulier */
-A.roamZoek = () => {
-  const t = T(), z = roamZoek(t), v = {
-    search_type: 'specific_destinations', fly_from: z.van.join(','), fly_to: z.naar.join(','),
-    date_option: z.vroegste && z.laatste ? 'range' : 'any', adults: Math.min(9, Math.max(1, z.adults || 1))
-  };
-  if (v.date_option === 'range') { v.date_from = z.vroegste; v.date_to = z.laatste; }
-  if (z.dagenMin != null) v.nights_in_dst_from = z.dagenMin;
-  if (z.dagenMax != null) v.nights_in_dst_to = z.dagenMax;
-  const adv = {};
-  if (z.maxPrijs != null) adv.price_to = z.maxPrijs;
-  if (z.maxStops !== '' && z.maxStops != null) adv.max_stopovers = z.maxStops;
-  if (z.maxUren != null) adv.max_fly_duration = z.maxUren;
-  if (Object.keys(adv).length) { v.advanced_filters = 'yes'; Object.assign(v, adv); }
-  const f = document.createElement('form'); f.method = 'POST'; f.action = ROAM; f.target = '_blank'; f.style.display = 'none';
-  for (const [k, w] of Object.entries(v)) { const i = document.createElement('input'); i.type = 'hidden'; i.name = k; i.value = w; f.appendChild(i); }
-  document.body.appendChild(f); f.submit(); f.remove();
-};
 A.kopieOpen = async b => { window.open(b.dataset.u, '_blank', 'noopener'); await A.kopie(b); };
 A.notitiesWeg = () => { delete T().importNotities; opslaan(); rerender(); };
 A.dagNav = b => { dagSel += +b.dataset.d; rerender(); scrollTo(0, 0); };
