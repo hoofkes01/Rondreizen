@@ -655,6 +655,31 @@ console.log('Doorlichting 17: veel foto’s: voorbeeldfoto en back-up in delen')
   check('foto’s uit een los deel worden weer ingelezen', await page.evaluate(async () => { const b = await __rr.fotoGet('m44'); return b && b.size > 10; }));
 }
 
+console.log('Doorlichting laag 21-26: datum, getallen, uren, scores, herprijs, landrichtlijnen');
+{
+  const r = await page.evaluate(() => {
+    const t = __rr.nieuweReis('x'), o = { prijsB: 120, prijsA: 0, prijsH: '', linkB: 'https://b', linkA: 'https://a', site: '' };
+    __rr.herprijs(o);
+    const ov = id => __rr.VERVOER.find(v => v.re.test(id)).advies;
+    return {
+      d: [__rr.okD('2027-02-31'), __rr.okD('2027-02-28'), __rr.okD('2028-02-29')],
+      n: [__rr.num(' '), __rr.num('2,45'), __rr.num('x'), __rr.num('12'), __rr.num(true)],
+      u: [__rr.urenFmt(1.999), __rr.urenFmt(2.5), __rr.urenFmt(null)],
+      h: [o.prijs, o.bron, o.link], neg: __rr.hotelBron(10, 12, 5, 10).s, negMin: __rr.hotelBron(30, -1, 5, 10).s,
+      ijs: ov('IJsland'), zam: __rr.landProfielen('Zuid-Amerika')[0].id, vs: __rr.landProfielen('Verenigde Staten')[0].id, uae: __rr.landProfielen('Verenigde Arabische Emiraten')[0].id,
+      lin: __rr.landProfielen('Ierland').some(p => p.id === 'links'), vk: __rr.landProfielen('Verenigd Koninkrijk').some(p => p.id === 'links')
+    };
+  });
+  check('31 februari is geen geldige datum, 29 februari 2028 wel', r.d.join() === 'false,true,true', r.d.join());
+  check('lege invoer is geen 0 en 2,45 wordt 2.45', r.n[0] === null && r.n[1] === 2.45 && r.n[2] === null && r.n[3] === 12 && r.n[4] === null, JSON.stringify(r.n));
+  check('uren: 1,999 uur wordt 2u00 (niet 1u60)', r.u[0] === '2u00' && r.u[1] === '2u30' && r.u[2] === '—', r.u.join());
+  check('herprijs: prijs 0 telt niet als goedkoopste en de link hoort bij de gekozen bron', r.h[0] === 120 && r.h[1] === 'Booking.com' && r.h[2] === 'https://b', r.h.join());
+  check('meer negatieve reviews dan reviews is ongeldig, geen onterecht oordeel', r.neg === 'niet verifieerbaar' && r.negMin === 'niet verifieerbaar');
+  check('IJsland: huurauto als hoofdvervoer', r.ijs === 'auto');
+  check('Zuid-Amerika en Verenigde Arabische Emiraten zijn geen VS', r.zam !== 'vs' && r.uae !== 'vs' && r.vs === 'vs', JSON.stringify([r.zam, r.uae, r.vs]));
+  check('links rijden bij Ierland en het Verenigd Koninkrijk', r.lin && r.vk);
+}
+
 check('geen scriptfouten in de console', consoleFouten.length === 0, consoleFouten.join(' | '));
 await browser.close();
 console.log(`\n${ok} geslaagd, ${fouten} mislukt`);

@@ -170,21 +170,23 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-const num = v => (v === '' || v == null || !isFinite(+v)) ? null : +v;
+const num = v => { if (typeof v === 'string') { v = v.trim(); if (/^-?\d+,\d+$/.test(v)) v = v.replace(',', '.'); } return (v === '' || v == null || typeof v === 'boolean' || !isFinite(+v)) ? null : +v; };
 const sum = a => a.reduce((x, y) => x + y, 0);
 const NF = new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 0 });
 const NF1 = new Intl.NumberFormat('nl-NL', { maximumFractionDigits: 1 });
 const VERVOER = [
   { re: /japan|zwitserland|zuid-korea|zuid korea|taiwan|singapore|nederland|belgi[ëe]|luxemburg/i, advies: 'ov', naam: 'land met sterk openbaar vervoer', tekst: 'Treinen en bussen zijn hier doorgaans zeer goed; in steden is een huurauto vaak duur en lastig (parkeren, verkeer). Overweeg trein en bus als hoofdvervoer.' },
-  { re: /verenigde staten|\busa\b|\bvs\b|amerika|canada|australi[ëe]|nieuw[- ]zeeland|zuid[- ]afrika|namibi[ëe]|botswana/i, advies: 'auto', naam: 'groot land met lange afstanden', tekst: 'Buiten de grote steden is openbaar vervoer beperkt; voor een rondreis is een huurauto meestal de praktische keuze.' },
+  { re: /ijsland|noorwegen|finland|schotland|ierland/i, advies: 'auto', naam: 'dun bevolkt land met beperkt openbaar vervoer buiten de steden', tekst: 'Buiten de hoofdsteden is openbaar vervoer schaars en zijn afstanden groot; voor een rondreis is een huurauto meestal de praktische keuze. Controleer wel de regels voor weer, wegen en brandstof.' },
+  { re: /verenigde staten|\busa\b|\bvs\b|(?<!zuid[- ])(?<!midden[- ])(?<!latijns[- ])amerika|canada|australi[ëe]|nieuw[- ]zeeland|zuid[- ]afrika|namibi[ëe]|botswana/i, advies: 'auto', naam: 'groot land met lange afstanden', tekst: 'Buiten de grote steden is openbaar vervoer beperkt; voor een rondreis is een huurauto meestal de praktische keuze.' },
   { re: /portugal|spanje|frankrijk|ital[ië]e?|duitsland|oostenrijk|griekenland|kroati[ëe]|ierland|verenigd koninkrijk|engeland|schotland|noorwegen|zweden|denemarken|finland|ijsland|polen|tsjechi[ëe]|hongarije|sloveni[ëe]|malta|cyprus|bulgarije|roemeni[ëe]|europa/i, advies: 'mix', naam: 'Europees land', tekst: 'Trein en bus verbinden steden vaak goed en zijn soms sneller en goedkoper dan een huurauto (met parkeren, tol en milieuzones). Een auto is handiger voor platteland, nationale parken en kleine plaatsen. Een combinatie kan het beste zijn: openbaar vervoer tussen steden, een auto voor de rest.' }
 ];
 const KLASSEN = [['economy', 'Economy / mini', 'Mini / Economy'], ['compact', 'Compact', 'Compact'], ['intermediate', 'Intermediate (middenklasse)', 'Intermediate'], ['standard', 'Standard / full-size', 'Standard / Full-size'], ['stationwagen', 'Stationwagen', 'Estate'], ['suv', 'SUV', 'SUV'], ['minivan', 'Minivan / 7-persoons', 'Minivan / People carrier'], ['pickup', 'Pick-up', 'Pickup'], ['cabrio', 'Cabrio', 'Convertible'], ['premium', 'Premium / luxe', 'Premium / Luxury']];
 const BRANDSTOF = { 'vol-vol': ['vol-vol (full-to-full)', 'Full to full'], 'vol-leeg': ['vol-leeg (vooruitbetaald)', 'Full to empty (prepaid fuel)'], gelijk: ['zelfde niveau als bij ophalen', 'Same to same'], anders: ['anders / nog niet bekend', ''] };
 const kmTekst = a => a.kmType === 'beperkt' ? `maximaal ${a.kmLimiet || '?'} km per ${a.kmPer === 'dag' ? 'dag' : 'huurperiode'}` : a.kmType === 'onbeperkt' ? 'onbeperkt' : '—';
 const LANDPROFIELEN = [
-  { id: 'vs', naam: 'Verenigde Staten / Canada', re: /verenigde staten|\busa\b|\bvs\b|amerika|canada|\bus\b/i, hints: ['Automaat is de gewoonte; handgeschakeld is zeldzaam.', 'Klassen heten vaak Economy, Compact, Intermediate, Standard, Full-size, SUV en Minivan. Bij 2 personen met 2 koffers is Intermediate of Standard meestal ruim genoeg.', 'Veel verhuurders vragen een creditcard op naam van de hoofdbestuurder voor de borg.', 'Een eenrichtingshuur (andere inleverlocatie) kan flink duurder zijn: vul de toeslag in.', 'Tol: vraag hoe de verhuurder elektronische tol doorberekent.', 'Grensoverschrijding (Canada/Mexico): vaak beperkt of verboden; controleer de voorwaarden.'] },
+  { id: 'vs', naam: 'Verenigde Staten / Canada', re: /verenigde staten|\busa\b|\bvs\b|(?<!zuid[- ])(?<!midden[- ])(?<!latijns[- ])amerika|canada|\bus\b/i, hints: ['Automaat is de gewoonte; handgeschakeld is zeldzaam.', 'Klassen heten vaak Economy, Compact, Intermediate, Standard, Full-size, SUV en Minivan. Bij 2 personen met 2 koffers is Intermediate of Standard meestal ruim genoeg.', 'Veel verhuurders vragen een creditcard op naam van de hoofdbestuurder voor de borg.', 'Een eenrichtingshuur (andere inleverlocatie) kan flink duurder zijn: vul de toeslag in.', 'Tol: vraag hoe de verhuurder elektronische tol doorberekent.', 'Grensoverschrijding (Canada/Mexico): vaak beperkt of verboden; controleer de voorwaarden.'] },
   { id: 'europa', naam: 'Europa', re: /portugal|spanje|frankrijk|ital[ië]e?|duitsland|oostenrijk|zwitserland|griekenland|kroati[ëe]|ierland|verenigd koninkrijk|engeland|schotland|noorwegen|zweden|denemarken|finland|ijsland|polen|tsjechi[ëe]|hongarije|sloveni[ëe]|belgi[ëe]|nederland|luxemburg|malta|cyprus|bulgarije|roemeni[ëe]|slowaki[ëe]|estland|letland|litouwen|albani[ëe]|montenegro|servi[ëe]|bosni[ëe]|europa/i, hints: ['Handgeschakeld is in veel landen de standaard; een automaat kost vaak meer en is minder beschikbaar. Zet het filter “automaat” dus expliciet aan.', 'Compacte auto’s zijn gangbaar; let bij 2 koffers op de kofferbakruimte (compact met grote kofferbak, stationwagen of compacte SUV).', 'Grensoverschrijding binnen Europa is vaak toegestaan, maar sommige landen (vaak Oost-Europa) vragen toestemming of een toeslag, of zijn uitgesloten.', 'Vignetten, tol en milieuzones verschillen per land.', 'Verhuurders hanteren soms een leeftijdstoeslag voor jonge én oudere bestuurders: vul de leeftijd in.'] },
+  { id: 'links', naam: 'Linksrijdend land', re: /verenigd koninkrijk|engeland|schotland|wales|noord-ierland|ierland|malta|cyprus|japan/i, hints: ['Links rijden: het stuur zit rechts en u rijdt aan de linkerkant. Plan de eerste dag rustig en oefen rotondes en inhalen; kies liefst een automaat.'] },
   { id: 'oceanie', naam: 'Australië / Nieuw-Zeeland', re: /australi[ëe]|nieuw[- ]zeeland/i, hints: ['Links rijden.', 'Afstanden zijn groot: kies bij voorkeur onbeperkt aantal kilometers.', 'Onverharde wegen zijn in de voorwaarden vaak uitgesloten van de verzekering; controleer dit.', 'Eenrichtingshuur kan duur zijn.'] },
   { id: 'zuidelijk', naam: 'Zuidelijk Afrika', re: /zuid[- ]afrika|namibi[ëe]|botswana|zimbabwe|lesotho|eswatini/i, hints: ['Links rijden.', 'Een hogere wielbasis of SUV is vaak verstandig bij slechtere wegen; onverharde wegen zijn vaak uitgesloten van de verzekering.', 'Grensoverschrijding (bijv. Namibië, Botswana) vraagt vaak toestemming en extra papieren: controleer dit vooraf.'] }
 ];
@@ -454,7 +456,7 @@ function luchthavensBijPlaats(plaats, straal = 500, max = 15) {
 const voorkeurVerz = () => lees('rr_auto_verz') === 'basis' ? 'basis' : 'volledig';
 function intakeNaarReis(j) {
   const r = j.reis || {}, v = j.vlucht || {}, k = j.reiskosten || {}, a = j.auto || {}, h = j.hotels || {}, o = j.overig || {}, n = [];
-  const t = nieuweReis(r.naam || 'Reis uit intake'), vs = /\bvs\b|usa|verenigde|amerika/i.test(`${r.naam} ${r.plaats}`) ? 'Verenigde Staten' : '';
+  const t = nieuweReis(r.naam || 'Reis uit intake'), vs = /\bvs\b|\busa\b|verenigde staten|(?<!zuid[- ])(?<!midden[- ])(?<!latijns[- ])amerika/i.test(`${r.naam} ${r.plaats}`) ? 'Verenigde Staten' : '';
   const z = r.plaats ? luchthavensBijPlaats(r.plaats, num(v.straal1) || 500, 15) : { voorkeur: null, lijst: [] };
   if (r.plaats && !z.voorkeur) n.push(`Geen luchthavens gevonden voor "${r.plaats}": voeg de aankomstluchthavens zelf toe.`);
   const tekst = String(o.interesses || '').toLowerCase(), ints = new Set();
@@ -482,7 +484,7 @@ function setP(o, p, v) { const k = p.split('.'); const l = k.pop(); const t = k.
 
 const dt = s => new Date(s + 'T00:00:00Z');
 const iso = d => d.toISOString().slice(0, 10);
-const okD = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && !isNaN(dt(s));
+const okD = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && !isNaN(dt(s)) && dt(s).toISOString().slice(0, 10) === s;
 const addD = (s, n) => iso(new Date(dt(s).getTime() + n * 864e5));
 const diffD = (a, b) => Math.round((dt(a) - dt(b)) / 864e5);
 const dFmt = s => okD(s) ? dt(s).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—';
@@ -499,7 +501,7 @@ function tzOffsetMin(tz, datum) {
 }
 const mny = n => n == null ? '—' : ((SYM[(T() || { reis: {} }).reis.valuta] || ((T() || { reis: {} }).reis.valuta || 'EUR') + ' ') + (SYM[(T() || { reis: {} }).reis.valuta] ? ' ' : '') + NF.format(Math.round(n)));
 const kmMi = km => km == null ? '' : ` (${NF.format(km * 0.621371)} mi)`;
-const urenFmt = u => u == null ? '—' : `${Math.floor(u)}u${String(Math.round((u % 1) * 60)).padStart(2, '0')}`;
+const urenFmt = u => { if (u == null) return '—'; const m = Math.round(u * 60); return `${Math.floor(m / 60)}u${String(m % 60).padStart(2, '0')}`; };
 const lees = k => { try { return localStorage.getItem(k); } catch { return null; } };
 const maps = (...p) => 'https://www.google.com/maps/dir/' + p.filter(Boolean).map(encodeURIComponent).join('/');
 const mapsRoute = (van, naar) => `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(van)}&destination=${encodeURIComponent(naar)}&travelmode=driving`;
@@ -632,9 +634,9 @@ const nieuwVerblijf = () => { const h = nieuwHotel(); h.opties = [nieuwHotel(), 
 const OPTVELDEN = ['naam', 'adres', 'tel', 'site', 'prijs', 'prijsType', 'bron', 'prijsDatum', 'ontbijt', 'ontbijtPp', 'parkeren', 'parkeerPerNacht', 'belasting', 'annuleren', 'link', 'gN', 'gNeg', 'gScore', 'bN', 'bNeg', 'bScore', 'revDatum', 'gLink', 'bLink', 'veilig', 'veiligNotitie', 'ligging', 'wifi', 'badkamer', 'wijk', 'afstandCentrum', 'notitie', 'prijsB', 'prijsA', 'prijsH', 'linkB', 'linkA', 'foto', 'annulerenGratis', 'annuleerTot'];
 /* laagste prijs van de drie toegestane bronnen: Booking.com, Agoda.com en de website van het hotel zelf */
 function herprijs(o) {
-  const c = [['Booking.com', num(o.prijsB), o.linkB], ['Agoda.com', num(o.prijsA), o.linkA], ['Website hotel', num(o.prijsH), o.site]].filter(x => x[1] != null);
+  const c = [['Booking.com', num(o.prijsB), o.linkB], ['Agoda.com', num(o.prijsA), o.linkA], ['Website hotel', num(o.prijsH), o.site]].filter(x => x[1] != null && x[1] > 0);
   if (!c.length) { o.prijs = null; o.bron = ''; return; }
-  const m = c.reduce((a, b) => b[1] < a[1] ? b : a); o.prijs = m[1]; o.bron = m[0]; if (m[2]) o.link = m[2];
+  const m = c.reduce((a, b) => b[1] < a[1] ? b : a); o.prijs = m[1]; o.bron = m[0]; o.link = m[2] || '';
 }
 const kopieerOptie = (h, k) => { OPTVELDEN.forEach(f => { h[f] = h.opties[k][f]; }); h.gekozen = k; };
 const wisKeuze = h => { const l = nieuwHotel(); OPTVELDEN.forEach(f => { h[f] = l[f]; }); h.gekozen = null; h.bevestigd = false; h.bevestigdOp = ''; };
@@ -746,6 +748,7 @@ function kostenSom(R, o) {
 function hotelBron(n, neg, min, max) {
   n = num(n); neg = num(neg);
   if (n == null) return { s: 'niet verifieerbaar', k: 'n' };
+  if (n < 0 || (neg != null && (neg < 0 || neg > n))) return { s: 'niet verifieerbaar', k: 'n', n, ongeldig: true };
   if (n < min) return { s: 'onvoldoende gegevens', k: 'l', n };
   if (neg == null) return { s: 'niet verifieerbaar', k: 'n', n };
   const p = neg / n * 100;
@@ -779,12 +782,12 @@ function hotelToets(t, o, st) {
   else add('Prijs', 'f', `${mny(pe)} p.n. is boven het absolute maximum van ${mny(mu)}`);
   const np = [o.prijsB, o.prijsA, o.prijsH].filter(x => num(x) != null).length;
   add('Laagste prijs', np === 3 ? 'ok' : 'o', np === 3 ? `laagste van drie bronnen: ${mny(num(o.prijs))} bij ${o.bron}` : `alleen ${np} van de 3 bronnen ingevuld: controleer Booking.com, Agoda.com en de hotelwebsite`);
-  const mb = num(c.minBooking), mg = num(c.minGoogle), sb = num(o.bScore), sg = num(o.gScore), w = [];
+  const mb = num(c.minBooking), mg = num(c.minGoogle); let sb = num(o.bScore), sg = num(o.gScore); const w = [], buiten = (sb != null && (sb < 0 || sb > 10)) || (sg != null && (sg < 0 || sg > 5)); if (sb != null && (sb < 0 || sb > 10)) sb = null; if (sg != null && (sg < 0 || sg > 5)) sg = null;
   if (mb != null) w.push(sb == null ? 'o' : sb >= mb ? 'ok' : 'f'); if (mg != null) w.push(sg == null ? 'o' : sg >= mg ? 'ok' : 'f');
   const ws = w.includes('f') ? 'f' : w.includes('o') ? 'o' : 'ok';
-  add('Waardering', ws, `Booking ${sb ?? '—'} (min. ${mb ?? '—'}) · Google ${sg ?? '—'} (min. ${mg ?? '—'})`);
+  add('Waardering', ws, (buiten ? 'let op: een score ligt buiten de schaal (Booking 0–10, Google 0–5) en telt niet mee · ' : '') + `Booking ${sb ?? '—'} (min. ${mb ?? '—'}) · Google ${sg ?? '—'} (min. ${mg ?? '—'})`);
   const ro = hotelOordeel(t, o);
-  add('Slechte reviews', ro.k === 'f' ? 'f' : ro.k === 'g' ? 'ok' : 'o', ro.k === 'g' ? `maximaal ${c.maxNegPct}% negatief bij beide bronnen` : ro.uitleg);
+  add('Slechte reviews', ro.k === 'f' ? 'f' : ro.k === 'g' ? 'ok' : 'o', ro.k === 'g' ? `maximaal ${c.maxNegPct}% negatief bij beide bronnen` : (ro.g.ongeldig || ro.b.ongeldig ? 'het aantal negatieve reviews is groter dan het totaal of negatief: controleer de invoer. ' : '') + ro.uitleg);
   if (eis(c.ontbijt)) add('Ontbijt', o.ontbijt === 'ja' ? 'ok' : o.ontbijt === 'extra' ? 'ok' : o.ontbijt === 'nee' ? 'f' : 'o', { ja: 'inbegrepen', extra: 'tegen betaling (in de prijs verwerkt)', nee: 'niet beschikbaar', onbekend: 'nog niet bevestigd' }[o.ontbijt]);
   if (eis(c.parkeren)) add('Parkeren', ['gratis', 'betaald'].includes(o.parkeren) ? 'ok' : o.parkeren === 'nee' ? 'f' : 'o', { gratis: 'gratis', betaald: 'betaald (in de prijs verwerkt)', nee: 'niet beschikbaar', onbekend: 'nog niet bevestigd' }[o.parkeren]);
   if (eis(c.wifi)) add('Wifi', o.wifi === 'ja' ? 'ok' : o.wifi === 'nee' ? 'f' : 'o', { ja: 'aanwezig', nee: 'niet aanwezig', onbekend: 'nog niet bevestigd' }[o.wifi]);
@@ -2250,7 +2253,7 @@ render();
 /* Terug-knop van de telefoon/browser: het scherm volgt het adres (#tabblad) */
 window.addEventListener('hashchange', () => { const h = (location.hash || '').slice(1); if (h === tab) return; tab = VIEWS[h] ? h : 'start'; render(); scrollTo(0, 0); });
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => { });
-window.__rr = { fotoGet, verdeelFotos, dagVandaag, opslaan, luchthavensBijPlaats, aantalLuchthavens: LUCHTHAVENS.length, bereidPrint, kiesBoekDeel, herprijs, voorstelVolgorde, routeScore, routeLegs, hotelToets, prijsEff, kostenRegels, kostenSom, hotelOordeel, waarschuwingen, A, fotoIds, fotoPut, datumCheck, resetLater, render, tzOffsetMin, tzWissel, DB: () => DB, T, demoReis, nieuweReis, blokken, dagBudget };
+window.__rr = { fotoGet, verdeelFotos, dagVandaag, opslaan, luchthavensBijPlaats, aantalLuchthavens: LUCHTHAVENS.length, bereidPrint, kiesBoekDeel, herprijs, voorstelVolgorde, routeScore, routeLegs, hotelToets, prijsEff, kostenRegels, kostenSom, hotelOordeel, num, okD, urenFmt, hotelBron, waarschuwingen, VERVOER, landProfielen, A, fotoIds, fotoPut, datumCheck, resetLater, render, tzOffsetMin, tzWissel, DB: () => DB, T, demoReis, nieuweReis, blokken, dagBudget };
 </script>
 </body>
 </html>
