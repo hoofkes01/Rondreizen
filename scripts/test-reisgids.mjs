@@ -515,6 +515,15 @@ check('onbekende plaats: duidelijke melding, geen gok', /Geen luchthaven gevonde
 check('oude Skyscanner-onderdelen zijn verdwenen en index.html verwijst door', !existsSync(join(hier, 'lib.mjs')) && !existsSync(join(hier, '..', 'intake.html')) && /reisgids\.html/.test(readFileSync(join(hier, '..', 'index.html'), 'utf8')));
 const vreemd = [...hosts].filter(h => h && !/(^|\.)open-meteo\.com$|^api\.frankfurter\.dev$/.test(h));
 check('de app maakt alleen verzoeken aan Open-Meteo en Frankfurter (op verzoek); nooit aan Claude of een server van ons', vreemd.length === 0, vreemd.join(','));
+console.log('Uitleg met vraagtekentje');
+await page.evaluate(() => { const t = __rr.demoReis(); __rr.DB().reizen[t.id] = t; __rr.DB().actief = t.id; __rr.opslaan(); location.hash = 'auto'; location.reload(); }); await page.waitForTimeout(400);
+const qm = page.locator('label:has-text("Eigen risico") .qm').first();
+check('vraagtekentje staat bij een lastig begrip', await qm.count() === 1);
+check('uitleg is eerst verborgen', await qm.getAttribute('aria-expanded') === 'false');
+await qm.click();
+check('tik op het vraagtekentje toont de uitleg', await qm.getAttribute('aria-expanded') === 'true' && (await page.locator('.uitleg:visible').first().textContent()).includes('altijd zelf betaalt'));
+await qm.click();
+check('tweede tik verbergt de uitleg weer', await qm.getAttribute('aria-expanded') === 'false');
 check('geen scriptfouten in de console', consoleFouten.length === 0, consoleFouten.join(' | '));
 await browser.close();
 console.log(`\n${ok} geslaagd, ${fouten} mislukt`);

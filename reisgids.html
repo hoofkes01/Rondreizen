@@ -144,6 +144,12 @@
     .kpis { grid-template-columns:repeat(2,1fr); }
     #melding { left:10px; right:10px; bottom:max(10px,env(safe-area-inset-bottom)); }
   }
+  .qm { display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; min-height:0 !important; padding:0 !important; margin-left:8px; border-radius:50%; font-size:.85rem; font-weight:700; line-height:1; vertical-align:middle; background:var(--card); }
+  .qm[aria-expanded=true] { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .uitleg { background:color-mix(in srgb, var(--accent) 9%, var(--card)); border-left:4px solid var(--accent); border-radius:6px; padding:8px 12px; margin:6px 0 8px; font-size:.9rem; font-weight:400; color:var(--tekst); line-height:1.45; }
+  .uitleg[hidden] { display:none; }
+  label .qm { font-size:.8rem; }
+  @media print { .qm, .uitleg { display:none !important; } }
 </style>
 </head>
 <body>
@@ -1910,6 +1916,180 @@ $('#reisKeuze').addEventListener('change', e => { DB.actief = e.target.value; da
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { tab = b.dataset.t; location.hash = tab; render(); scrollTo(0, 0); } });
 
 async function laadFotos() { for (const im of $$('img[data-foto]')) { try { im.src = await fotoUrl(im.dataset.foto); } catch { } } }
+/* ====================== Uitleg met vraagtekentje ======================
+   Bij moeilijke onderwerpen komt een "?" naast de kop of het veld. Een tik erop toont een korte uitleg eronder.
+   Zoekt op de tekst van het veld of de kop; eerste treffer wint. Niet in het reisboek of bij het afdrukken. */
+const UITLEG = [
+  /* koppen */
+  [/^Welkom/, 'Deze app helpt u een rondreis voor te bereiden en onderweg bij te houden. U doet eerst drie stappen na elkaar: 1 de vlucht, 2 de huurauto, 3 de hotels. Pas als u alle drie hebt bevestigd, gaan de reisgids, de route en het dagboek open. Alles wat u invult blijft alleen in deze browser op dit apparaat staan. Maak daarom af en toe een back-up (tabblad Gegevens).'],
+  [/^1 Vlucht/, 'Hier zoekt u de vlucht. De app zoekt zelf niets: zij zet de zoekgegevens klaar, u kopieert ze naar Get-Roam, kiest daar een vlucht en vult die hieronder in. De datums van die vlucht worden de datums van de hele reis.'],
+  [/^Stap 1: zoekcriteria/, 'Zoekcriteria zijn uw wensen voor de zoektocht: vanaf welke luchthaven, naar waar, in welke periode en hoe lang. Met de kopieerknoppen plakt u ze zo op de website van Get-Roam.'],
+  [/^Van waar en naar waar/, 'Een luchthaven heeft een code van drie letters, zoals AMS voor Amsterdam. U mag meer dan één luchthaven kiezen. Get-Roam vergelijkt dan alle combinaties, en dat levert vaak een goedkopere vlucht op.'],
+  [/^Wanneer en hoe lang/, 'Geef de periode waarin u wilt vertrekken en hoeveel dagen u weg wilt zijn. Hoe ruimer u dit kiest, hoe groter de kans op een goedkope vlucht.'],
+  [/^Stap 2: goedkoopste vlucht/, 'Hebt u in Get-Roam een vlucht gekozen? Vul dan hier de gegevens ervan in: maatschappij, tijden en prijs. Alleen wat u hier invult gebruikt de app. Zij haalt zelf geen prijzen op.'],
+  [/^Dit zijn nu de data van uw rondreis/, 'Dit zijn de heen- en terugdatum uit de vlucht die u koos. De huurauto en de hotels worden hierop afgestemd.'],
+  [/^Overige reisgegevens/, 'Niet verplicht. Wat u hier invult, gebruikt de app voor de kostenraming en het reisboek. U kunt het later nog aanvullen.'],
+  [/^Reiskosten naar de luchthaven/, 'De kosten van de rit naar de luchthaven en terug: benzine en parkeren. Dit telt mee in de totale reiskosten, maar niet bij het vergelijken van vluchten.'],
+  [/^✔ Stap \d/, 'Met bevestigen zegt u: dit is mijn keuze voor deze stap. Zolang een stap niet bevestigd is, blijven de volgende stappen en de reisgids op slot. De app gaat nooit zelf door naar de volgende stap.'],
+  [/^2 Autohuur/, 'Hier regelt u de huurauto. Eerst bepaalt u of een auto wel handig is, daarna stelt u uw wensen in en kopieert u de zoekgegevens naar DiscoverCars. De huurperiode volgt uit de gekozen vlucht.'],
+  [/^Eerst: is een huurauto verstandig/, 'Soms is trein of bus slimmer en goedkoper, vooral tussen grote steden. Met een auto bent u vrijer, vooral op het platteland. Beantwoord de vragen om te zien wat bij uw route past.'],
+  [/^Soort auto/, 'Kies de grootte en uitvoering van de auto. Zorg dat alle koffers erin passen.'],
+  [/^Voorwaarden die u wilt/, 'Dit zijn de spelregels van de verhuur, bijvoorbeeld hoe de tank is bij ophalen en inleveren en of u onbeperkt kilometers mag rijden. Ze verschillen per verhuurder en kunnen veel in de prijs schelen.'],
+  [/^Huurperiode/, 'De auto wordt opgehaald na de aankomst van uw vlucht en ingeleverd ruim voor de terugvlucht. Verhuurders rekenen per periode van 24 uur: levert u later in dan u ophaalde, dan kan een extra dag gerekend worden.'],
+  [/^Auto zoeken bij DiscoverCars/, 'Kopieer de gegevens met de knoppen en plak ze op de site van DiscoverCars. Vergelijk daar de aanbiedingen en vul hieronder de gekozen auto in.'],
+  [/^Brandstof en overige vervoerskosten/, 'Hiermee schat de app wat u kwijt bent aan brandstof en aan trein, taxi of veerboot. Het verbruik (liters per 100 kilometer) staat meestal bij de beschrijving van de auto. Een schatting is prima.'],
+  [/^Gekozen huurauto/, 'Vul hier de auto in die u koos, met de totaalprijs. Controleer of de verzekering in die prijs zit.'],
+  [/^3 Hotels/, 'Hier kiest u per plaats een hotel. Eerst stelt u eisen (prijs, beoordelingen, ontbijt), dan bepaalt u de plaatsen en het aantal nachten. Daarna vergelijkt u per plaats drie hotels en bevestigt u er één.'],
+  [/^Rondreisvoorstel/, 'U kiest de plaatsen waar u wilt slapen en hoeveel nachten per plaats. De app stelt een volgorde voor waarbij u niet te veel kilometers per dag rijdt.'],
+  [/^Hoe vaak 1, 2, 3 of 4 nachten/, 'Vul in bij hoeveel plaatsen u 1, 2, 3 of 4 nachten blijft. De app maakt daarmee lege plaatsen aan die u daarna invult. Veel hotelwissels zijn vermoeiend; meer nachten op één plek geeft rust.'],
+  [/^Vergelijking van de drie opties/, 'Zoek per plaats drie hotels en vul ze in. Prijzen mogen alleen van Booking.com, Agoda.com of de website van het hotel zelf. De app zet uw eisen ernaast en laat zien of het hotel voldoet. Daarna bevestigt u één hotel.'],
+  [/^Verblijf \d+:/, 'Een verblijf is de periode dat u in één plaats slaapt. Per verblijf kiest u één hotel uit drie opties.'],
+  [/^Reisgidsintake/, 'Een paar vragen over uw wensen, zodat de gids bij u past: wat u graag doet en hoeveel u per dag wilt rijden. Alles is vrijwillig.'],
+  [/^Rijden en dagindeling/, 'Hoeveel u per dag wilt rijden en hoe laat u wilt vertrekken en aankomen. Wilt u het rustig aan doen, kies dan lagere waarden.'],
+  [/^Wensen per thema/, 'Schrijf in eigen woorden wat u leuk vindt per onderwerp. U mag dit leeg laten.'],
+  [/^Praktische landenintake/, 'Hiermee kunt u nagaan of u bijvoorbeeld een visum of een internationaal rijbewijs nodig hebt. Vul nooit een paspoortnummer of pasnummer in.'],
+  [/^Praktische informatie per land/, 'Uw eigen checklist met praktische zaken, zoals stekkers, het alarmnummer en verkeersregels. De app verzint hier niets: zoek het zelf bij een officiële bron en vink het daarna af.'],
+  [/^Lokale valuta en wisselkoers/, 'Reist u buiten de eurozone, dan betaalt u in een andere munt. Met de wisselkoers rekent de app bedragen om naar euro’s. Pinautomaten en winkels vragen soms of u in euro’s wilt betalen (“Dynamic Currency Conversion”). Kies altijd de lokale munt: de omrekening door de winkel of automaat is meestal duurder.'],
+  [/^Voorbereiding en deadlines/, 'Een takenlijst met datums, bijvoorbeeld wat u uiterlijk wanneer moet regelen. De termijnen zijn een richtlijn die u kunt aanpassen.'],
+  [/^Contacten en noodgegevens/, 'Handige nummers voor onderweg: uw verzekeraar, het hotel, de verhuurder en iemand thuis.'],
+  [/^Route in één oogopslag/, 'Een overzicht van elke reisdag: waar u slaapt, hoeveel kilometer u rijdt en ongeveer hoe lang dat duurt. Zo ziet u of een dag te zwaar wordt.'],
+  [/^Routekaart/, 'Een eenvoudige schets van uw route. Het is geen echte kaart. Gebruik voor het navigeren de Google Maps-links.'],
+  [/Dagboek van deze dag/, 'Schrijf elke dag kort op wat u meemaakte. Dat wordt later de basis van het reisverslag.'],
+  [/^Foto’s$/, 'Foto’s worden op dit apparaat bewaard, niet op internet. Met de camera in de app wordt elke foto meteen opgeslagen. Foto’s uit de galerij worden over de dagen verdeeld op basis van de datum waarop ze genomen zijn.'],
+  [/^Programma/, 'Zet hier wat u die dag doet, zoals een bezoek of uitstap, met tijd en eventueel de prijs.'],
+  [/^Weer en waarschuwingen/, 'Haal hier de weersverwachting op. Voor datums ver weg bestaat geen betrouwbare voorspelling. Voor officiële waarschuwingen gebruikt u de links.'],
+  [/^Kostenoverzicht van de hele reis/, 'Hier ziet u wat de reis ongeveer kost: vlucht, auto, hotels, eten en overige kosten. Bedragen die u nog niet invulde tellen niet mee, dus het totaal kan nog te laag zijn.'],
+  [/^Reisboek en reisverslag/, 'Hier maakt u van alles wat u invulde een boekje om af te drukken of als PDF te bewaren. Kies een reisgids (praktisch) of een reisverslag (verhalend).'],
+  [/^Gegevens, back-up en privacy/, 'Uw reisgegevens staan alleen in deze browser op dit apparaat. Wist u de browsergegevens of gebruikt u een ander apparaat, dan zijn ze weg. Download daarom regelmatig een back-up en bewaar die buiten de app, bijvoorbeeld op uw computer of in uw e-mail.'],
+  [/^Deze reis verwijderen/, 'Dit haalt de reis en de foto’s van dit apparaat. Het kan niet ongedaan worden gemaakt, tenzij u eerst een back-up maakte.'],
+  [/^Databronnenregister/, 'Een lijst van de websites waarvan de app gegevens gebruikt, zodat u kunt nagaan waar iets vandaan komt.'],
+  /* vluchtvelden */
+  [/^Vertrekluchthavens/, 'De luchthaven(s) waar u vandaan wilt vliegen. Meer luchthavens geeft meer keuze.'],
+  [/^Aankomstluchthavens/, 'De luchthaven(s) waar u landt. Kies er meer dan één als ze redelijk dicht bij elkaar liggen.'],
+  [/^Binnen hoeveel km/, '“Hemelsbreed” is de rechte lijn over de kaart. Met de auto is de weg altijd langer.'],
+  [/^(Vroegste|Laatste) heenvlucht|^of exacte/, 'De heenvlucht is de vlucht naar uw bestemming. Hier geeft u het tijdvak waarin u kunt vertrekken. Get-Roam zoekt daarbinnen de goedkoopste dag.'],
+  [/^Verblijf: (minimaal|maximaal)/, 'Hoeveel dagen u ter plaatse wilt zijn. Een ruime marge (bijvoorbeeld 14 tot 18 dagen) levert vaak betere prijzen op.'],
+  [/^Maximaal aantal overstappen/, 'Een overstap is een tussenstop op een andere luchthaven. 0 betekent rechtstreeks. Met overstappen is een vlucht vaak goedkoper, maar het kost tijd en u kunt een aansluiting missen.'],
+  [/^Maximale vliegtijd/, 'De langste reistijd per enkele reis, in uren. Hoe lager, hoe minder vermoeiend.'],
+  [/^Maximumprijs \(in \$/, 'De hoogste prijs waarvoor u een vlucht wilt zien. Get-Roam rekent in dollars en de app rekent dit niet voor u om.'],
+  [/^Bagage-eis/, 'Goedkope tickets bevatten vaak alleen handbagage; een koffer kost dan extra. Get-Roam kan hier niet op filteren, dus controleer bij het boeken of uw koffer erbij zit.'],
+  [/^Overstappen \(heen/, 'Aantal tussenstops op de heenvlucht en op de terugvlucht. 0 = rechtstreeks.'],
+  [/^Terugvlucht vanaf/, 'Alleen invullen als u terugvliegt vanaf een andere luchthaven dan waar u aankwam.'],
+  [/\(lokaal\)$|^Gewenste vertrektijd|^Uiterste aankomsttijd/, 'Lokale tijd is de tijd op de plek zelf. Zit u in een ander land, dan wijkt de klok af van thuis. Neem tijden over zoals ze op het ticket of de bevestiging staan.'],
+  [/^Vluchtnummer/, 'De code van de vlucht, zoals KL1234. Die staat op het ticket.'],
+  [/^Prijs zoals Get-Roam toont/, 'De prijs precies zoals de site hem toont, in de munt die de site gebruikt.'],
+  [/^Geldt de prijs per persoon/, 'Sites tonen soms de prijs per persoon en soms het totaal voor iedereen. Kijk goed, zodat u niet dubbel of te weinig rekent.'],
+  [/^Soort prijs/, 'Geeft aan hoe zeker de prijs is: een schatting, een geverifieerde prijs (u hebt hem zelf bij de bron gezien) of een prijs die nog gecontroleerd moet worden.'],
+  [/^Prijzen? (gezien|gecontroleerd) op|^Literprijs gecontroleerd op|^Prijs gecontroleerd op|^Reviews gezien op/, 'De datum waarop u dit zelf nakeek. Prijzen en beoordelingen veranderen, zo weet u hoe oud het gegeven is.'],
+  [/^Boekingsstatus/, 'Of u al geboekt hebt of nog aan het kijken bent.'],
+  [/^(Boekingsreferentie|Reserveringsnummer|Bevestigingsnummer)/, 'Het nummer uit de bevestigingsmail. Niet verplicht. Het komt alleen in het reisboek als u dat zelf aanvinkt.'],
+  [/^Link( naar de aanbieding)?/, 'Het webadres van de aanbieding, zodat u hem later terugvindt.'],
+  [/^Totaalbudget/, 'Het bedrag dat u in totaal voor de hele reis wilt uitgeven. De app zet de geschatte kosten daarnaast.'],
+  [/^Tempo$/, 'Hoe druk u de reis wilt: rustig (veel tijd per plek) tot actief (veel zien in korte tijd).'],
+  [/^Reisvorm/, 'Een rondreis met veel stops, of een paar vaste plekken van waaruit u eropuit gaat (uitvalsbasis), of een mix.'],
+  [/^Toegankelijkheid/, 'Vrijwillig. Noteer bijvoorbeeld dat trappen of lange wandelingen lastig zijn, zodat u daar zelf bij het kiezen op let.'],
+  [/^Toon afstanden ook in mijl/, 'In de Verenigde Staten gaan wegen en borden uit van mijlen. 1 mijl is ongeveer 1,6 kilometer.'],
+  [/^Reisdata zijn flexibel/, 'Vink aan als uw datums nog kunnen schuiven, bijvoorbeeld voor een goedkopere vlucht.'],
+  [/^Liters brandstof/, 'Hoeveel liter u verwacht te tanken voor de rit naar de luchthaven en terug.'],
+  [/^Stoelkeuze/, 'Soms kost het extra om naast elkaar te zitten of meer bagage mee te nemen. Vul die extra kosten hier in.'],
+  /* auto */
+  [/^Mijn keuze$/, 'Uw eigen afweging: huurauto, openbaar vervoer of een combinatie. De app helpt u alleen bij het nadenken; u beslist.'],
+  [/^Voertuigklasse/, 'De grootte van de auto, zoals compact of SUV. Een grotere auto kost meer huur en brandstof, maar biedt meer ruimte.'],
+  [/^Versnelling/, 'Handgeschakeld of automaat. In veel landen buiten Noord-Amerika is handgeschakeld gebruikelijk en een automaat duurder. Rijdt u zelf alleen automaat, kies dan automaat.'],
+  [/^Aantal koffers/, 'Het aantal grote koffers. Sommige auto’s hebben te weinig kofferruimte.'],
+  [/^Aandrijving/, 'Waarmee de auto rijdt: bijvoorbeeld benzine, diesel, hybride of elektrisch. Elektrisch vraagt om laadpunten onderweg.'],
+  [/^Aantal personen voor dit onderdeel/, 'Leeg laten betekent: alle reizigers.'],
+  [/^Brandstofbeleid/, 'De afspraak over de tank. Bij “vol-vol” krijgt u de auto vol en levert u hem vol in: meestal het eerlijkst. Bij een afspraak waarbij u een volle tank van de verhuurder koopt, is die tank vaak duurder dan bij een gewoon tankstation.'],
+  [/^Kilometers$/, 'Onbeperkt of een maximumaantal kilometers. Rijdt u meer dan toegestaan, dan betaalt u per extra kilometer.'],
+  [/^Kinderzitjes/, 'Jonge kinderen moeten in de auto in een kinderzitje. Huren bij de verhuurder kost extra per dag.'],
+  [/^Grensoverschrijding/, 'Rijdt u naar een ander land, dan is vaak toestemming van de verhuurder nodig en soms een toeslag. Controleer dit vooraf.'],
+  [/^Tweede bestuurder/, 'Een tweede persoon die ook mag rijden. Die moet meestal bij de verhuurder worden aangemeld en kost vaak extra per dag.'],
+  [/^Creditcard op naam/, 'Bij het ophalen wil de verhuurder meestal een creditcard (geen bankpas) op naam van de bestuurder, om de borg op vast te zetten.'],
+  [/^Leeftijd hoofdbestuurder/, 'Jonge en soms oudere bestuurders betalen vaak een toeslag. DiscoverCars vraagt de leeftijd, dus vul die in.'],
+  [/^Verzekering: mijn keuze/, 'Met basisdekking betaalt u bij schade een hoog eigen risico. Met volledige verzekering (Full Coverage) is het eigen risico laag of nul. Bij DiscoverCars is Full Coverage een vergoedingspolis: u betaalt een schade eerst zelf aan de verhuurder en krijgt het geld daarna terug.'],
+  [/^Bevat de gekozen prijs/, 'Een lage prijs bevat vaak alleen basisdekking. Controleer of de volledige verzekering al in het bedrag zit. Zo niet, dan komt die er nog bij.'],
+  [/^Eigen risico/, 'Het bedrag dat u bij schade of diefstal altijd zelf betaalt, ook al hebt u een verzekering.'],
+  [/^Borg/, 'Een bedrag dat de verhuurder op uw creditcard vastzet als onderpand. U krijgt het terug als de auto in orde terugkomt. Het telt niet mee in de kosten, maar uw kredietlimiet moet het aankunnen.'],
+  [/^Ik wil afwijken/, 'Standaard volgt de huurperiode uw vluchttijden. Vink dit aan als u de auto op een andere plaats, dag of tijd wilt ophalen of inleveren.'],
+  [/^Verbruik per 100 km/, 'Hoeveel liter (of kWh bij elektrisch) de auto per 100 kilometer gebruikt. Een schatting is prima.'],
+  [/^Prijs per liter/, 'De brandstofprijs ter plaatse. Zoek de actuele prijs op, want die verschilt sterk per land.'],
+  [/^Verhuurder$/, 'Het bedrijf waarvan u de auto huurt.'],
+  [/^Totale huurprijs/, 'De prijs voor de hele huurperiode. Komen er nog toeslagen bij, bijvoorbeeld voor een tweede bestuurder, tel die er dan bij.'],
+  [/^Extra verzekering/, 'Sluit u bovenop de gekozen prijs nog een verzekering af, zet dan hier de kosten.'],
+  /* hotels */
+  [/^Maximumprijs per kamer/, 'De hoogste prijs per kamer per nacht, inclusief alle toeslagen en belastingen. Een lage lokprijs zonder toeslagen telt dus niet.'],
+  [/^Absoluut maximum/, 'Een uitzondering voor een plaats waar goede hotels duurder zijn. Dit mag alleen als u dat per plaats zelf bevestigt.'],
+  [/^Minimale Booking/, 'Booking.com geeft hotels een cijfer van 1 tot 10. Hier zet u de ondergrens. Let ook op het aantal reviews: een 9 op basis van 5 beoordelingen zegt weinig.'],
+  [/^Minimale Google/, 'Google geeft sterren van 1 tot 5. Hier zet u de ondergrens.'],
+  [/^Minimum aantal reviews/, 'Hoeveel beoordelingen een hotel minstens moet hebben, zodat het cijfer betrouwbaar is.'],
+  [/^Maximaal % slechte/, 'Welk deel van de beoordelingen hooguit negatief mag zijn.'],
+  [/^(Ontbijt|Parkeren|Wifi|Eigen badkamer|Goede wijk)$/, 'Vink aan als dit voor u een eis is. Een hotel dat er niet aan voldoet, krijgt in de vergelijking een rode of oranje markering.'],
+  [/^Maximale afstand tot het centrum/, 'Hoe ver het hotel hooguit van het stadscentrum mag liggen. Dichterbij is handig als u veel wilt lopen.'],
+  [/^Gewenste ligging/, 'Bijvoorbeeld: dichtbij het centrum, rustig, of aan de rand van de stad met gratis parkeren.'],
+  [/^Definitie van .negatieve review/, 'Wat u een slechte beoordeling noemt, bijvoorbeeld 1 of 2 sterren bij Google. Door dit vast te leggen telt u bij elk hotel op dezelfde manier.'],
+  [/^Beginpunt/, 'De plaats waar u de eerste nacht slaapt, meestal in de buurt van de luchthaven waar u aankomt.'],
+  [/^Eindpunt/, 'De plaats waar u de laatste nacht slaapt, in de buurt van de luchthaven van uw terugvlucht.'],
+  [/^Maximum kilometers per (rij)?dag/, 'De langste afstand die u op één dag wilt rijden. De app waarschuwt als een dag daarboven uitkomt.'],
+  [/^Maximum (netto )?rijtijd/, 'De langste rijtijd per dag. “Netto” betekent zonder pauzes, files en stops: de echte dag duurt dus langer.'],
+  [/^Gemiddelde snelheid/, 'Hiermee rekent de app kilometers om naar rijtijd. Een lagere snelheid geeft een ruimere, veiligere rijtijd.'],
+  [/^Wegfactor/, 'De app kent van twee plaatsen alleen de rechte lijn. De echte weg is langer. Met deze factor wordt de afstand opgehoogd: 1,3 betekent 30% langer dan de rechte lijn. Het blijft een schatting; controleer de echte afstand in een routeplanner.'],
+  [/^(Incheck|Uitcheck)datum/, 'De dag dat u aankomt en vertrekt. Dit volgt uit uw route.'],
+  [/^Uitzondering voor deze plaats/, 'Vink dit alleen aan als u bewust meer wilt betalen in deze plaats, bijvoorbeeld omdat goedkopere hotels hier niet veilig of ver weg zijn.'],
+  [/^Website van het hotel zelf/, 'Soms is het hotel zelf goedkoper dan Booking.com of Agoda.com. Neem daarom ook de prijs van de eigen website mee.'],
+  [/^Prijs op /, 'De prijs per kamer per nacht, met alle belastingen en toeslagen erin, voor dezelfde data en hetzelfde aantal personen als uw reis.'],
+  [/^Laagste prijs/, 'De laagste van de prijzen die u invulde. Die telt mee in de kosten.'],
+  [/^Parkeerkosten per nacht/, 'Wat parkeren bij het hotel per nacht kost. Dit wordt bij de hotelprijs opgeteld.'],
+  [/^Badkamer/, 'Eigen badkamer is alleen voor uw kamer. Bij een gedeelde badkamer gebruikt u hem met andere gasten.'],
+  [/^Toeristenbelasting/, 'Veel steden rekenen een belasting per persoon per nacht, vaak pas in het hotel te betalen. Vul hier het totaal in.'],
+  [/^Gratis annuleren mogelijk/, 'Bij gratis annuleren kunt u tot een bepaalde datum zonder kosten afzeggen. Handig als u later iets beters of goedkopers vindt.'],
+  [/^Gratis annuleren tot en met/, 'De laatste dag waarop u nog gratis kunt annuleren. Zet die in uw agenda.'],
+  [/^Wijk$/, 'In welke buurt het hotel ligt en of die rustig en veilig is.'],
+  [/^(Veiligheidsinformatie|Bron en toelichting veiligheid)/, 'Veiligheid is altijd een eis. Noteer wat u vond (bijvoorbeeld wat gasten over de buurt schrijven) en waar u dat las. De app verzint hier niets.'],
+  [/negatief/, 'Het aandeel slechte beoordelingen, volgens de definitie die u eerder vastlegde.'],
+  [/^Ligging: bij/, 'Wat er in de buurt is: eten, bezienswaardigheden en openbaar vervoer.'],
+  [/^Ontbijt per persoon/, 'Zit ontbijt niet in de prijs, vul dan de kosten per persoon per dag in. De app telt dat bij de hotelprijs.'],
+  /* gids */
+  [/^Maximum aantal hotelwissels/, 'Hoe vaak u hooguit van hotel wilt wisselen. Elke wissel kost tijd voor inpakken en verhuizen.'],
+  [/^Rustdagen/, 'Dagen zonder rijden of programma, om bij te komen.'],
+  [/^Nationaliteit/, 'Uw nationaliteit bepaalt of u een visum of ander reisdocument nodig hebt.'],
+  [/^Type reisdocument/, 'Paspoort of identiteitskaart. Niet elk land accepteert een identiteitskaart.'],
+  [/^Reisdoel/, 'Bijvoorbeeld vakantie of werk. Voor sommige doelen gelden andere regels.'],
+  [/^(Land van uw rijbewijs|Internationaal rijbewijs)/, 'In sommige landen hebt u naast uw gewone rijbewijs een internationaal rijbewijs nodig. Kijk dit na bij de website van de overheid van dat land.'],
+  [/^Apparaten/, 'Welke apparaten u meeneemt (telefoon, laptop, föhn), zodat u de juiste stekkers en spanning meeneemt.'],
+  [/^Mobiele data/, 'Een eSIM is een digitale simkaart die u op uw telefoon zet. Daarmee hebt u in het buitenland meestal goedkoper internet dan met uw gewone abonnement.'],
+  [/^Reisverzekering/, 'Een reisverzekering dekt bijvoorbeeld medische kosten in het buitenland en verlies van bagage. Kijk wat uw polis precies dekt.'],
+  [/^Lokale valuta \(ISO/, 'De internationale code van drie letters, bijvoorbeeld USD voor de Amerikaanse dollar of CAD voor de Canadese dollar.'],
+  [/^Koers: lokaal per 1 EUR/, 'Hoeveel lokale munt u voor 1 euro krijgt. Bijvoorbeeld 1,10 betekent: voor 1 euro krijgt u 1,10 dollar.'],
+  [/^Koersdatum/, 'Koersen schommelen. De datum laat zien hoe actueel de koers is.'],
+  [/^Tol, parkeren, overig/, 'Tol is betaling voor het gebruik van bepaalde wegen. Zet hier ook parkeerkosten en andere kleine uitgaven van die dag.'],
+  [/^Buffer onvoorziene kosten/, 'Een reserve voor onverwachte uitgaven. Bij 10% telt de app 10% extra bovenop de bekende kosten.'],
+  [/^Leeftijden kinderen/, 'Nodig voor prijzen en kinderzitjes: voor kinderen gelden vaak andere tarieven en regels.'],
+  [/^Land waar u reist/, 'In welk land u de auto huurt. De app geeft daar algemene richtlijnen bij, zoals of u in Europa of in de Verenigde Staten rijdt.'],
+  [/^Aantal kamers/, 'Hoeveel hotelkamers u nodig hebt. De prijs is per kamer.'],
+  [/^Annuleringsvoorwaarden/, 'Wat er staat over afzeggen: tot wanneer het gratis kan en wat het daarna kost.'],
+  [/^(Google|Booking\.com): (gemiddelde|aantal reviews)/, 'Het gemiddelde cijfer en het aantal beoordelingen, precies zoals de website ze toont. Zie ook de ondergrens bij uw criteria.'],
+  [/^Alarmnummer verzekeraar/, 'Het nummer dat u belt bij nood in het buitenland. Dat staat op uw polis of verzekeringspas.'],
+  [/^Betaalvoorkeuren/, 'Hoe u onderweg wilt betalen: pinpas, creditcard of contant. Let op kosten voor betalen in het buitenland.'],
+  [/^Wat wilt u maken/, 'Een reisgids is een praktisch naslagwerk met alle gegevens. Een reisverslag is een verhaal over de reis, met uw dagboek en foto’s.'],
+  [/^Bronnen en peildata/, 'Een peildatum is de datum waarop een gegeven is bekeken. Zo ziet een lezer hoe actueel prijzen en informatie zijn.'],
+  [/^Plaats of luchthaven/, 'Typ een plaatsnaam, bijvoorbeeld Dallas. De app laat dan luchthavens in de buurt zien die u kunt toevoegen.'],];
+const qOpen = new Set();
+function uitlegVoor(tekst) { const t = tekst.replace(/\s+/g, ' ').trim(); const r = UITLEG.find(([re]) => re.test(t)); return r ? r[1] : null; }
+function vraagtekens() {
+  let n = 0;
+  document.querySelectorAll('#app :is(h2,h3,label[for])').forEach(el => {
+    if (el.closest('.boek') || el.querySelector('.qm')) return;
+    const txt = el.textContent, u = uitlegVoor(txt); if (!u) return;
+    const key = txt.replace(/\s+/g, ' ').trim(), kaart = el.closest('.card') || document.getElementById('app');
+    const gezien = (kaart._qs = kaart._qs || new Set()); if (/^LABEL$/.test(el.tagName) && gezien.has(key)) return; gezien.add(key);
+    const id = 'q' + (++n), open = qOpen.has(key);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'qm'; b.textContent = '?'; b.setAttribute('aria-expanded', open); b.setAttribute('aria-controls', id); b.setAttribute('aria-label', 'Uitleg bij ' + key.slice(0, 60)); b.dataset.q = key;
+    const d = document.createElement('div'); d.className = 'uitleg'; d.id = id; d.hidden = !open; d.textContent = u;
+    el.appendChild(b); el.after(d);
+  });
+}
+app.addEventListener('click', e => { const b = e.target.closest('.qm'); if (!b) return; e.preventDefault(); const d = document.getElementById(b.getAttribute('aria-controls')); const open = d.hidden; d.hidden = !open; b.setAttribute('aria-expanded', open); open ? qOpen.add(b.dataset.q) : qOpen.delete(b.dataset.q); });
+
 function render() {
   const t = T(); if (t) syncDatums(t);
   $('#reisKeuze').innerHTML = Object.values(DB.reizen).map(x => `<option value="${x.id}" ${x.id === DB.actief ? 'selected' : ''}>${esc(x.naam)}</option>`).join('') || '<option>(geen reis)</option>';
@@ -1923,7 +2103,7 @@ function render() {
   if (!navigator.onLine) pre += '<div class="banner noprint">U bent offline: weer en koersen kunnen niet worden opgehaald. Getoond wordt de laatst opgehaalde informatie met de datum erbij.</div>';
   if (!opslagOK) pre += '<div class="banner fout noprint">Opslaan in de browser werkt niet (privévenster of geblokkeerd). Wijzigingen gaan verloren: maak een back-up.</div>';
   app.innerHTML = pre + VIEWS[tab]();
-  refreshCalc(); laadFotos();
+  refreshCalc(); laadFotos(); vraagtekens();
 }
 window.addEventListener('online', render); window.addEventListener('offline', render);
 window.addEventListener('beforeprint', () => { if (tab === 'boek') document.title = (T().naam) + ' – reisboek'; });
