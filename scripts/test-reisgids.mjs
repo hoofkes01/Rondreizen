@@ -253,15 +253,7 @@ await page.evaluate(() => { __rr.T().vlucht.zoekVan = ''; }); await page.reload(
 for (const k of ['auto', 'verblijf', 'route']) { await page.click(`[data-t=${k}]`, { force: true }); }
 check('latere stappen zijn vergrendeld zolang stap 1 niet is bevestigd', (await page.textContent('#tabs .act')).includes('1 Vlucht') && /Bevestig eerst stap 1/.test(await page.textContent('#melding')));
 check('vergrendelde tabbladen zijn zichtbaar gemarkeerd (2 stappen en 5 onderdelen van de reisgids)', (await page.locator('#tabs button.slot').count()) === 7);
-for (const x of ['ams', 'DUS', 'FRA', 'BRU']) { await page.fill('#in_zoekVan', x); await page.click('[data-a=luchthavenToe][data-f=zoekVan]'); }
-for (const x of ['DEN', 'COS']) { await page.fill('#in_zoekNaar', x); await page.click('[data-a=luchthavenToe][data-f=zoekNaar]'); }
-await page.fill('#f_vlucht_maandVan', '2027-03'); await page.fill('#f_vlucht_maandTot', '2027-05');
-await page.fill('#f_vlucht_dagenMin', '21'); await page.fill('#f_vlucht_dagenMax', '25');
-const roam = await page.textContent('[data-calc=roam]');
-check('zoekopdracht toont meerdere vertrek- en aankomstluchthavens (hoofdletters)', roam.includes('AMS, DUS, FRA, BRU') && roam.includes('DEN, COS'), roam.slice(0, 200));
-check('zoekperiode: eerste dag van beginmaand en laatste dag van eindmaand', roam.includes('2027-03-01') && roam.includes('2027-05-31'));
-check('aantal dagen min en max in de zoekopdracht', /min[\s\S]*21[\s\S]*max[\s\S]*25/.test(roam));
-check('link naar Get-Roam flexible search aanwezig', (await page.getAttribute('[data-calc=roam] a.knop', 'href')) === 'https://get-roam.com/flexible-search');
+check('stap 1 toont de links naar Get-Roam, Skyscanner, Google Flights, Kayak en Momondo en geen zoekformulier meer', await page.locator('#app a.knop[href*="get-roam.com"], #app a.knop[href*="skyscanner"], #app a.knop[href*="google.com/travel/flights"], #app a.knop[href*="kayak"], #app a.knop[href*="momondo"]').count() === 5 && await page.locator('#in_zoekVan, #f_vlucht_maandVan, [data-calc=roam]').count() === 0);
 check('zonder gekozen vlucht: geen reisdata', (await page.textContent('[data-calc=reisdatums]')).includes('Nog geen reisdata'));
 await page.fill('#f_vlucht_van', 'AMS'); await page.fill('#f_vlucht_naar', 'DEN');
 await page.fill('#f_vlucht_heenDatum', '2027-04-02'); await page.fill('#f_vlucht_heenAankomstDatum', '2027-04-03'); await page.fill('#f_vlucht_terugDatum', '2027-04-26');
@@ -271,7 +263,7 @@ check('aantal nachten (23) staat bij de vlucht', (await page.textContent('[data-
 const chk = await page.textContent('[data-calc=vluchtCheck]');
 check('verblijf van 24 dagen valt binnen 21-25: geen melding over duur', !/korter dan|langer dan/.test(chk), chk);
 await page.fill('#f_vlucht_terugDatum', '2027-05-30');
-check('te lang verblijf wordt gemeld', /langer dan uw maximum/.test(await page.textContent('[data-calc=vluchtCheck]')));
+check('te lang verblijf wordt gemeld', /langer dan uw voorkeur/.test(await page.textContent('[data-calc=vluchtCheck]')));
 await page.fill('#f_vlucht_terugDatum', '2027-04-26');
 await page.fill('#f_vlucht_heenAankomst', '23:30'); await page.fill('#f_vlucht_terugVertrek', '06:00');
 const at = await page.evaluate(() => { const a = __rr.T().auto; return [a.ophaalDatum, a.ophaalTijd, a.inleverDatum, a.inleverTijd]; });
@@ -466,25 +458,6 @@ await page.click('[data-a=nieuw]');
 check('andere reis start met de basisdekking als standaard', await page.evaluate(() => __rr.T().auto.verzekeringKeuze === 'basis'));
 
 
-console.log('Meerdere vertrek- en aankomstluchthavens kiezen');
-await page.evaluate(() => { __rr.T().vlucht.zoekVan = ''; location.hash = 'vlucht'; }); await page.reload();
-const lhVan = async x => { await page.fill('#in_zoekVan', x); await page.click('[data-a=luchthavenToe][data-f=zoekVan]'); await page.waitForTimeout(80); };
-await lhVan('Amsterdam'); await lhVan('  bru '); await lhVan('Frankfurt');
-let van = await page.evaluate(() => __rr.T().vlucht.zoekVan);
-check('luchthavens toevoegen op plaatsnaam en code, hoofdletters en zonder spaties', van === 'AMS, BRU, FRA', van);
-await lhVan('ams'); check('dubbele luchthaven wordt niet nog eens toegevoegd', (await page.evaluate(() => __rr.T().vlucht.zoekVan)) === 'AMS, BRU, FRA' && /staat er al bij/.test(await page.textContent('#melding')));
-await page.fill('#in_zoekVan', 'DUS'); await page.press('#in_zoekVan', 'Enter'); await page.waitForTimeout(100);
-check('Enter voegt de luchthaven toe', (await page.evaluate(() => __rr.T().vlucht.zoekVan)) === 'AMS, BRU, FRA, DUS');
-check('elke gekozen luchthaven staat als eigen blokje met naam en een verwijderknop', (await page.locator('[data-a=luchthavenWeg][data-f=zoekVan]').count()) === 4 && /Amsterdam/.test(await page.textContent('#app')));
-await page.click('[data-a=luchthavenWeg][data-f=zoekVan][data-c=BRU]');
-check('luchthaven verwijderen', (await page.evaluate(() => __rr.T().vlucht.zoekVan)) === 'AMS, FRA, DUS');
-await lhVan('ZZZ'); check('onbekende code: toegevoegd met waarschuwing om te controleren', (await page.evaluate(() => __rr.T().vlucht.zoekVan)).endsWith('ZZZ') && /staat niet in de eigen lijst/.test(await page.textContent('#melding')));
-await page.fill('#in_zoekNaar', 'Plaats Bestaat Niet'); await page.click('[data-a=luchthavenToe][data-f=zoekNaar]');
-check('onbekende plaats: melding, niets toegevoegd', /Geen luchthaven gevonden/.test(await page.textContent('#melding')));
-await page.click('[data-a=vasteVertrek]');
-check('vaste vertrekpunten worden toegevoegd zonder de rest te wissen', (await page.evaluate(() => __rr.T().vlucht.zoekVan)) === 'AMS, FRA, DUS, ZZZ, BRU');
-check('zoekopdracht voor Get-Roam toont alle vertrekluchthavens', /AMS, FRA, DUS, ZZZ, BRU/.test(await page.textContent('[data-calc=roam]')));
-
 console.log('Oude intake.json direct in de app inlezen (zonder Claude)');
 const fx = join(mkdtempSync(join(tmpdir(), 'rr-intake-')), 'intake.json');
 writeFileSync(fx, JSON.stringify({ reis: { naam: 'Rondreis VS', plaats: 'Dallas', periodeVan: '2027-03-01', periodeTot: '2027-06-01', duurMin: 22, duurMax: 25, personen: 2 }, vlucht: { straal1: 500, maxUren: 15, maxOverstappen: 1, maaltijden: true, openJaw: 'nee' }, reiskosten: { liters: 30, literprijs: 2.5, parkeren: 200 }, auto: { klasse: 'intermediate', km: true, brandstof: true, verzekering: true, automaat: true, afleveren: 'zelfde' }, hotels: { prijsDoel: 100, prijsRuimte: 35, minWaardering: 8, minGoogle: 4, ontbijt: true, badkamer: true, wifi: true, parkeerHotel: true, maxKmPerVerplaatsing: 400, maxRijuren: 6 }, overig: { interesses: 'Historie, musea, casino, strand, muziek, bar (50+)', rustdag: true } }));
@@ -494,24 +467,13 @@ const im = await page.evaluate(() => { const t = __rr.T(); return { n: t.naam, b
 check('app leest de intake zelf in: zoekcriteria, hotelgrenzen en interesses, geen enkele stap bevestigd', im.n === 'Rondreis VS' && im.bev === 0 && im.van === 'FRA, DUS, AMS, BRU' && /DFW/.test(im.naar) && /DAL/.test(im.naar) && im.d.join() === '2027-03-01,2027-06-01,22,25' && im.km.join() === '400,6' && im.uitz === 135 && /stad/.test(im.ints) && /musea/.test(im.ints), JSON.stringify(im));
 check('afwijking van de intake wordt gemeld (35% prijsruimte)', /35%/.test(im.noot));
 check('na het inlezen staat u in stap 1 en zijn de andere stappen en de reisgids nog dicht', (await page.textContent('#tabs .act')).includes('1 Vlucht') && (await page.locator('#tabs button.slot').count()) === 7);
-check('zoekopdracht voor Get-Roam is meteen klaar', /DFW/.test(await page.textContent('[data-calc=roam]')) && /22/.test(await page.textContent('[data-calc=roam]')));
-check('Get-Roam: link om te openen aanwezig, geen knoppen voor rechtstreeks versturen of alles kopiëren', await page.locator('[data-calc=roam] a[href^="https://get-roam.com/flexible-search"]').count() === 1 && await page.locator('[data-calc=roam] [data-a=roamZoek], [data-calc=roam] [data-a=kopieOpen]').count() === 0);
 await page.click('[data-t=start]');
 check('startpagina toont de volgende stap en leidt er direct naartoe', /Volgende stap/.test(await page.textContent('#app')) && await (async () => { await page.click('.card:has(h2:has-text("Volgende stap")) [data-a=tab]'); return (await page.textContent('#tabs .act')).includes('1 Vlucht'); })());
 
-console.log('Luchthavens binnen een straal (eigen lijst in de app)');
+console.log('Luchthavenlijst (alleen voor de intake)');
 await page.evaluate(() => { location.hash = 'start'; }); await page.reload();
-const lu = await page.evaluate(() => { const r = window.__rr.luchthavensBijPlaats('Dallas', 500, 15); return { v: r.voorkeur && r.voorkeur[0], codes: r.lijst.map(x => x.code), n: window.__rr.aantalLuchthavens }; });
-check('Dallas: voorkeur DFW en binnen 500 km o.a. DAL, AUS, HOU, IAH, SAT, OKC, TUL, SHV, LIT', lu.v === 'DFW' && ['DFW', 'DAL', 'AUS', 'HOU', 'IAH', 'SAT', 'OKC', 'TUL', 'SHV', 'LIT'].every(c => lu.codes.includes(c)), JSON.stringify(lu));
-check('luchthavens ver weg (Denver, New York) staan niet in de straal van Dallas', !lu.codes.includes('DEN') && !lu.codes.includes('JFK'));
-promptAntwoord = 'Straaltest'; await page.click('[data-a=nieuw]');
-await page.click('details.sub > summary:has-text("Luchthavens in de buurt")'); await page.fill('#f_vlucht_zoekPlaats', 'Dallas'); await page.fill('#f_vlucht_straal', '500');
-check('knop voegt de aankomstluchthavens binnen de straal toe', await (async () => { await page.click('[data-a=luchthavensVullen]'); await page.waitForTimeout(200); return (await page.evaluate(() => __rr.T().vlucht.zoekNaar)).startsWith('DFW, DAL'); })());
-check('overzicht toont namen en afstanden', /Dallas Love Field/.test(await page.textContent('[data-calc=luchthavensStraal]')));
-await page.click('[data-a=vasteVertrek]');
-check('vaste vertrekpunten FRA, DUS, AMS, BRU', (await page.evaluate(() => __rr.T().vlucht.zoekVan)) === 'FRA, DUS, AMS, BRU');
-await page.fill('#f_vlucht_zoekPlaats', 'Plaats Bestaat Niet');
-check('onbekende plaats: duidelijke melding, geen gok', /Geen luchthaven gevonden/.test(await page.textContent('[data-calc=luchthavensStraal]')));
+const lu = await page.evaluate(() => { const r = window.__rr.luchthavensBijPlaats('Dallas', 500, 15); return { v: r.voorkeur && r.voorkeur[0], codes: r.lijst.map(x => x.code) }; });
+check('Dallas: voorkeur DFW en binnen 500 km o.a. DAL, AUS, HOU, IAH', lu.v === 'DFW' && ['DFW', 'DAL', 'AUS', 'HOU', 'IAH'].every(c => lu.codes.includes(c)), JSON.stringify(lu));
 check('oude Skyscanner-onderdelen zijn verdwenen en index.html verwijst door', !existsSync(join(hier, 'lib.mjs')) && !existsSync(join(hier, '..', 'intake.html')) && /reisgids\.html/.test(readFileSync(join(hier, '..', 'index.html'), 'utf8')));
 const vreemd = [...hosts].filter(h => h && !/(^|\.)open-meteo\.com$|^api\.frankfurter\.dev$/.test(h));
 check('de app maakt alleen verzoeken aan Open-Meteo en Frankfurter (op verzoek); nooit aan Claude of een server van ons', vreemd.length === 0, vreemd.join(','));
@@ -610,11 +572,7 @@ await page.evaluate(() => { const t = __rr.T(), v = t.vlucht; v.vliegUren = 16; 
 await page.reload(); await page.waitForTimeout(150);
 let vtx = await page.textContent('[data-calc=vluchtCheck]');
 check('vliegtijd boven het maximum geeft een waarschuwing', /16 uur is meer dan uw maximum van 14/.test(vtx), vtx);
-check('overstap zonder rechtstreekse referentieprijs vraagt om die prijs', /prijs van de beste rechtstreekse vlucht/.test(vtx));
-await page.evaluate(() => { __rr.T().vlucht.directPrijs = 1100; __rr.render(); });
-check('overstap die minder dan € 200 goedkoper is wordt gemeld', /minstens € 200 voordeel/.test(await page.textContent('[data-calc=vluchtCheck]')));
-await page.evaluate(() => { __rr.T().vlucht.directPrijs = 1300; __rr.render(); });
-check('overstap die € 300 goedkoper is wordt niet gemeld', !/minstens € 200 voordeel/.test(await page.textContent('[data-calc=vluchtCheck]')));
+check('een vlucht met overstap krijgt een herinnering aan de regel van € 200', /minstens € 200 goedkoper/.test(vtx), vtx);
 
 console.log('Doorlichting 13: plaats van een dag wijzigen wist locatie en weer');
 await page.evaluate(() => { location.hash = 'start'; }); await page.reload(); await page.click('[data-a=demo]');

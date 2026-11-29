@@ -14,8 +14,7 @@ De gebruiker beoordeelt prijzen en kiest zelf: toon altijd bron, datum en link; 
 Drie planningsstappen, elk door de gebruiker te bevestigen; de volgende blijft tot dan vergrendeld. Nooit automatisch doorgaan.
 1. **Vlucht** → 2. **Auto** → 3. **Hotels**. Pas na bevestiging van de hotels opent de **interactieve reisgids**: Reisgids (intake, praktisch,
    voorbereiding), Route, Onderweg (dagpagina's), Dagboek en Reisboek/verslag. Start, Kosten en Gegevens zijn altijd open.
-1. **Vlucht:** zoekcriteria voor Get-Roam (meerdere vertrek- en aankomstluchthavens als blokjes, periode, min/max dagen); luchthavens
-   binnen een straal komen uit de eigen lijst (LUCHTHAVENS). De gekozen vlucht bepaalt de reisdata en de huurperiode (niet gevraagd).
+1. **Vlucht:** vier tot vijf links naar vluchtenzoekers (Get-Roam, Skyscanner, Google Flights, Kayak, Momondo); de gebruiker zoekt en boekt zelf en vult daarna in de app de kenmerken van de geboekte vlucht in (data, tijden, luchthavens, overstappen, vliegtijd, prijs). De gekozen vlucht bepaalt de reisdata en de huurperiode (niet gevraagd). Geen zoekformulier in de app.
 2. **Auto:** eerst advies huurauto versus trein/bus; intake (klasse, versnelling, kilometers, brandstofbeleid, kinderzitjes, grens,
    volledige verzekering) en DiscoverCars-zoekprofiel. Full Coverage van DiscoverCars is een vergoedingspolis (eerst zelf betalen).
 3. **Hotels:** criteria (max € 100; uitzondering tot € 135 alleen na bevestiging per plaats; Booking ≥ 8, Google ≥ 4; ≥ 25 reviews per

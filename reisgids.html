@@ -886,7 +886,7 @@ function voortgang(t) {
   const S = [];
   const chk = (naam, items) => { const ontbreekt = items.filter(([, ok]) => !ok).map(([l]) => l); S.push({ naam, ontbreekt, totaal: items.length, klaar: items.length - ontbreekt.length }); };
   const reisChk = () => chk('Reis', [['naam', !!t.naam], ['landen/regio', !!r.landen], ['startplaats', !!r.startplaats], ['vertrekdatum', okD(r.vertrek)], ['einddatum', okD(r.terug)], ['aantal reizigers', (r.volw || 0) > 0], ['totaalbudget', num(r.budget) != null]]);
-  if (v.nodig) chk('Vlucht', [['luchthavens om te zoeken', !!(v.zoekVan && v.zoekNaar)], ['zoekperiode', !!((v.maandVan && v.maandTot) || (v.exactVan && v.exactTot))], ['aantal dagen (min en max)', num(v.dagenMin) != null && num(v.dagenMax) != null], ['gekozen vlucht: heen- en terugdatum', okD(v.heenDatum) && okD(v.terugDatum)], ['prijs en prijsbasis', num(v.prijs) != null && !!v.prijsPer]]);
+  if (v.nodig) chk('Vlucht', [['heen- en terugdatum', okD(v.heenDatum) && okD(v.terugDatum)], ['vluchttijden (heen en terug)', !!(v.heenVertrek && v.heenAankomst && v.terugVertrek)], ['luchthavens', !!(v.van && v.naar)], ['prijs en prijsbasis', num(v.prijs) != null && !!v.prijsPer]]);
   { const it = [['vervoerskeuze (huurauto, trein/bus of combinatie)', !!a.vervoer]]; if (a.nodig) it.push(['ophaalplaats', !!a.ophaalPlaats], ['ophaal- en inleverdatum', okD(a.ophaalDatum) && okD(a.inleverDatum)], ['soort auto', !!a.klasse], ['kilometers', !!a.kmType && (a.kmType === 'onbeperkt' || num(a.kmLimiet) != null)], ['kinderzitjes (bij kinderen)', !(r.kind > 0) || !!a.zitjes], ['grensoverschrijding bepaald', !!a.grens], ['huurprijs', num(a.prijs) != null]); else it.push(['kosten trein en bus', num(a.ovKosten) != null]); chk('Auto', it); }
   reisChk();
   chk('Verblijf', [['plaatsen met nachten (klopt met het aantal nachten)', t.stops.length > 0 && okD(r.vertrek) && okD(r.terug) && sum(t.stops.map(x => num(x.nachten) || 0)) === diffD(r.terug, r.vertrek)], ['locaties van de plaatsen opgezocht', t.stops.length > 0 && t.stops.every(x => x.geo)], ['drie hotelopties per verblijf', t.hotels.lijst.length > 0 && t.hotels.lijst.every(h => h.opties.filter(o => o.naam).length >= 3)], ['hotel bevestigd bij elk verblijf', t.hotels.lijst.length > 0 && t.hotels.lijst.every(h => h.bevestigd)]]);
@@ -965,37 +965,31 @@ VIEWS.start = () => {
   return h;
 };
 
-function lhBlok(veld, titel, uitleg) {
-  const lijst = codes(T().vlucht[veld]);
-  return `<div class="item" style="margin:6px 0"><label>${esc(titel)}</label><div class="rij" style="margin:4px 0">${lijst.length ? lijst.map(c => { const l = LUCHTHAVENS.find(x => x[0] === c); return `<span class="b b-n" style="font-size:.9rem;padding:3px 10px">${esc(c)}${l ? ' ' + esc(l[1]) : ''} <button class="klein" style="border:0;padding:0 4px;background:none" data-a="luchthavenWeg" data-f="${veld}" data-c="${esc(c)}" aria-label="Verwijder ${esc(c)}">✕</button></span>`; }).join('') : '<span class="noot">Nog geen luchthavens gekozen.</span>'}</div>
-    <div class="rij" style="margin:0"><input type="text" id="in_${veld}" list="lhLijst" data-enter="${veld}" placeholder="code of plaats, bijv. AMS of Amsterdam" style="max-width:340px"><button data-a="luchthavenToe" data-f="${veld}">+ Toevoegen</button>${veld === 'zoekVan' ? '<button data-a="vasteVertrek">Voeg FRA, DUS, AMS en BRU toe</button>' : ''}</div><div class="hint">${esc(uitleg)}</div></div>`;
-}
 VIEWS.vlucht = () => {
   const t = T(), v = t.vlucht;
-  let h = sectie('1 Vlucht: eerst de goedkoopste vlucht vinden', `Begin altijd hier. U geeft de zoekcriteria op, zoekt in <a target="_blank" rel="noopener" href="${ROAM}">Get-Roam</a> en vult hieronder de goedkoopste uitkomst in. De data van die vlucht worden de data van de rondreis; daarna volgen de autohuur en het aantal nachten.`,
+  let h = sectie('1 Vlucht', `Begin hier: zoek en boek uw vlucht en vul hem daarna in. De data van die vlucht worden de data van de rondreis; daarna volgen de autohuur en het aantal nachten.`,
     `<div class="grid">${fld('vlucht.nodig', 'Ik heb een vlucht nodig', 'c', { r: 1 })}</div>${v.nodig ? '' : '<p class="noot">Zonder vlucht vult u hieronder de reisdata in.</p>'}`);
   if (!v.nodig) return h + sectie('Reisdata zonder vlucht', '', `<div class="grid">${fld('reis.vertrek', 'Eerste reisdag', 'd', { r: 1 })}${fld('reis.terug', 'Laatste reisdag', 'd', { r: 1 })}${fld('reis.volw', 'Aantal volwassenen', 'n', { min: 0, r: 1 })}${fld('reis.kind', 'Aantal kinderen', 'n', { min: 0, r: 1 })}</div>`) + kBox('Vlucht');
-  h += sectie('Stap 1: zoekcriteria', 'Dezelfde velden als op de Get-Roam-pagina “flexible search”. De app kan ze niet automatisch in Get-Roam invullen (er is geen bekende link-opbouw); kopieer ze met de knoppen.',
-    `<h3 style="margin-top:0">Van waar en naar waar?</h3><datalist id="lhLijst">${LUCHTHAVENS.map(l => `<option value="${l[0]} – ${esc(l[1])}">`).join('')}</datalist>
-    ${lhBlok('zoekVan', 'Vertrekluchthavens (één of meer)', 'Voeg elke luchthaven toe waar u vandaan wilt vertrekken. Get-Roam zoekt ze allemaal tegelijk.')}${lhBlok('zoekNaar', 'Aankomstluchthavens (één of meer)', 'Voeg elke luchthaven toe waar u wilt aankomen. Typ de code (bijv. DFW) of een plaats (bijv. Dallas).')}
-    <details class="sub" ${String(v.zoekPlaats || '').trim() ? 'open' : ''}><summary>Luchthavens in de buurt van een plaats toevoegen</summary><div class="grid" style="margin-top:8px">${fld('vlucht.zoekPlaats', 'Plaats of luchthaven', 't', { ph: 'bijv. Dallas' })}${fld('vlucht.straal', 'Binnen hoeveel km (hemelsbreed)', 'n', { min: 0 })}</div><div class="rij"><button data-a="luchthavensVullen">Voeg die luchthavens toe aan de aankomstluchthavens</button></div><div class="box" data-calc="luchthavensStraal"></div></details>
-    <h3>Wanneer en hoe lang?</h3><div class="grid">
-      ${fld('vlucht.maandVan', 'Vroegste heenvlucht: vanaf maand', 'm')}${fld('vlucht.maandTot', 'Laatste heenvlucht: tot en met maand', 'm')}
-      ${fld('vlucht.exactVan', 'of exacte vroegste heendatum (optioneel)', 'd')}${fld('vlucht.exactTot', 'of exacte laatste heendatum (optioneel)', 'd')}
-      ${fld('vlucht.dagenMin', 'Verblijf: minimaal aantal dagen', 'n', { min: 1 })}${fld('vlucht.dagenMax', 'Verblijf: maximaal aantal dagen', 'n', { min: 1 })}
-      ${fld('reis.volw', 'Aantal volwassenen', 'n', { min: 1, r: 1 })}${fld('reis.kind', 'Aantal kinderen', 'n', { min: 0, r: 1, h: 'Get-Roam heeft alleen een veld voor volwassenen.' })}${fld('reis.kindLeeftijden', 'Leeftijden kinderen', 't')}
-      ${fld('vlucht.maxStops', 'Maximaal aantal overstappen per richting', 's', { opts: [['', 'geen voorkeur'], ['0', 'alleen rechtstreeks'], ['1', 'max. 1'], ['2', 'max. 2']] })}${fld('vlucht.maxUren', 'Maximale vliegtijd per enkele reis (uren)', 'n', { min: 0, h: 'Standaard 14 uur. Get-Roam heeft hiervoor het filter “Max Flight Duration”.' })}${fld('vlucht.maxPrijsUsd', 'Maximumprijs (in $, zoals Get-Roam vraagt)', 'n', { min: 0 })}
-      ${fld('vlucht.bagage', 'Bagage-eis', 't', { h: 'Get-Roam kan hier niet op filteren: controleer dit bij de boeking.' })}
-    </div><div class="box" data-calc="roam"></div>`);
-  h += sectie('Stap 2: goedkoopste vlucht uit Get-Roam invullen', 'Vul de gekozen vlucht in. Tijden zijn de lokale tijd van de luchthaven. Alleen wat u hier invult wordt gebruikt; de app haalt geen vluchtprijzen op.',
-    `<div class="grid">
-      ${fld('vlucht.maatschappij', 'Maatschappij', 't')}${fld('vlucht.stops', 'Overstappen (heen / terug)', 't', { ph: 'bijv. 1 / 0' })}${fld('vlucht.vliegUren', 'Langste vliegtijd van één richting (uren)', 'n', { min: 0, h: 'Totale reistijd van de gekozen vlucht, de langste van heen en terug.' })}${fld('vlucht.directPrijs', 'Prijs van de beste rechtstreekse vlucht (zelfde eenheid als de prijs hierboven)', 'n', { min: 0, h: 'Alleen nodig bij een vlucht met overstap: die moet minstens € 200 goedkoper zijn.' })}
-      ${fld('vlucht.van', 'Vertrekluchthaven', 't')}${fld('vlucht.naar', 'Aankomstluchthaven', 't')}${fld('vlucht.terugVan', 'Terugvlucht vanaf (indien anders)', 't')}
-      ${fld('vlucht.heenDatum', 'Heenvlucht: vertrekdatum', 'd')}${fld('vlucht.heenVertrek', 'Vertrektijd (lokaal)', 'h')}${fld('vlucht.heenAankomstDatum', 'Aankomstdatum (lokaal)', 'd', { h: 'Leeg = zelfde dag. Met deze datum begint de rondreis.' })}${fld('vlucht.heenAankomst', 'Aankomsttijd (lokaal)', 'h')}${fld('vlucht.heenNr', 'Vluchtnummer heen', 't')}
-      ${fld('vlucht.terugDatum', 'Terugvlucht: vertrekdatum', 'd', { h: 'Met deze datum eindigt de rondreis.' })}${fld('vlucht.terugVertrek', 'Vertrektijd (lokaal)', 'h')}${fld('vlucht.terugAankomstDatum', 'Aankomstdatum (lokaal)', 'd')}${fld('vlucht.terugAankomst', 'Aankomsttijd (lokaal)', 'h')}${fld('vlucht.terugNr', 'Vluchtnummer terug', 't')}
-      ${fld('vlucht.prijs', 'Prijs zoals Get-Roam toont', 'n', { min: 0 })}${fld('vlucht.prijsValuta', 'Valuta van die prijs', 's', { r: 1, opts: ['EUR', 'USD', 'GBP', 'CHF', 'CAD', 'AUD'] })}${fld('vlucht.prijsPer', 'Geldt de prijs per persoon of voor de hele groep?', 's', { r: 1, opts: [['', 'kies…'], ['pp', 'per persoon'], ['totaal', 'voor de hele groep']], h: 'Controleer dit op de pagina; de app gokt niet.' })}
-      ${fld('vlucht.prijsType', 'Soort prijs', 's', { opts: PRIJSTYPE })}${fld('vlucht.prijsDatum', 'Prijs gezien op', 'd')}${fld('vlucht.bron', 'Bron', 't')}
-      ${fld('vlucht.status', 'Boekingsstatus', 's', { opts: STATUS })}${fld('vlucht.ref', 'Boekingsreferentie (optioneel)', 't', { h: 'Geen paspoort- of kaartnummers.' })}${fld('vlucht.link', 'Link naar de aanbieding/boeking', 'u')}
+  h += sectie('Vlucht zoeken', 'Zoek zelf bij een of meer van deze sites en boek de vlucht die u het beste vindt. Let op: 2 volwassenen, 1 koffer van 23 kg per persoon, rechtstreeks heeft voorkeur, maximaal 14 uur per enkele reis, reisduur 21 tot 25 dagen. Vul de vlucht hieronder in zodra u hem hebt geboekt.',
+    `<div class="rij"><a class="knop" target="_blank" rel="noopener" href="${ROAM}">Get-Roam (flexibel zoeken) ↗</a><a class="knop" target="_blank" rel="noopener" href="https://www.skyscanner.nl/">Skyscanner ↗</a><a class="knop" target="_blank" rel="noopener" href="https://www.google.com/travel/flights">Google Flights ↗</a><a class="knop" target="_blank" rel="noopener" href="https://www.kayak.nl/">Kayak ↗</a><a class="knop" target="_blank" rel="noopener" href="https://www.momondo.nl/">Momondo ↗</a></div>`);
+  h += sectie('Mijn vlucht (na het boeken)', 'Vul hier de gegevens van de geboekte vlucht in. Tijden zijn de lokale tijd van de luchthaven. Alleen wat u hier invult wordt gebruikt: de heen- en terugdatum zijn de data van de rondreis, daarna volgen de auto en de hotels.',
+    `<h3 style="margin-top:0">Reizigers</h3><div class="grid">
+      ${fld('reis.volw', 'Aantal volwassenen', 'n', { min: 1, r: 1 })}${fld('reis.kind', 'Aantal kinderen', 'n', { min: 0, r: 1 })}${fld('reis.kindLeeftijden', 'Leeftijden kinderen', 't')}
+    </div>
+    <h3>Heenvlucht</h3><div class="grid">
+      ${fld('vlucht.maatschappij', 'Maatschappij', 't')}${fld('vlucht.van', 'Vertrekluchthaven', 't')}${fld('vlucht.naar', 'Aankomstluchthaven', 't')}
+      ${fld('vlucht.heenDatum', 'Vertrekdatum', 'd')}${fld('vlucht.heenVertrek', 'Vertrektijd (lokaal)', 'h')}${fld('vlucht.heenAankomstDatum', 'Aankomstdatum (lokaal)', 'd', { h: 'Leeg = zelfde dag. Met deze datum begint de rondreis.' })}${fld('vlucht.heenAankomst', 'Aankomsttijd (lokaal)', 'h')}${fld('vlucht.heenNr', 'Vluchtnummer', 't')}
+    </div>
+    <h3>Terugvlucht</h3><div class="grid">
+      ${fld('vlucht.terugVan', 'Vertrekluchthaven (indien anders dan de aankomst heen)', 't')}${fld('vlucht.terugDatum', 'Vertrekdatum', 'd', { h: 'Met deze datum eindigt de rondreis.' })}${fld('vlucht.terugVertrek', 'Vertrektijd (lokaal)', 'h')}${fld('vlucht.terugAankomstDatum', 'Aankomstdatum (lokaal)', 'd')}${fld('vlucht.terugAankomst', 'Aankomsttijd (lokaal)', 'h')}${fld('vlucht.terugNr', 'Vluchtnummer', 't')}
+    </div>
+    <h3>Overstappen en vliegtijd</h3><div class="grid">
+      ${fld('vlucht.stops', 'Overstappen (heen / terug)', 't', { ph: 'bijv. 1 / 0' })}${fld('vlucht.vliegUren', 'Langste vliegtijd van één richting (uren)', 'n', { min: 0, h: 'Totale reistijd, de langste van heen en terug.' })}${fld('vlucht.bagage', 'Bagage', 't', { h: 'Controleer bij de boeking: 1 koffer van 23 kg per persoon.' })}
+    </div>
+    <h3>Prijs en boeking</h3><div class="grid">
+      ${fld('vlucht.prijs', 'Prijs', 'n', { min: 0 })}${fld('vlucht.prijsValuta', 'Valuta van die prijs', 's', { r: 1, opts: ['EUR', 'USD', 'GBP', 'CHF', 'CAD', 'AUD'] })}${fld('vlucht.prijsPer', 'Geldt de prijs per persoon of voor de hele groep?', 's', { r: 1, opts: [['', 'kies…'], ['pp', 'per persoon'], ['totaal', 'voor de hele groep']], h: 'Controleer dit op de bevestiging; de app gokt niet.' })}
+      ${fld('vlucht.prijsType', 'Soort prijs', 's', { opts: PRIJSTYPE })}${fld('vlucht.prijsDatum', 'Prijs gezien op', 'd')}${fld('vlucht.bron', 'Boekingssite', 't', { ph: 'bijv. Skyscanner, de maatschappij zelf' })}
+      ${fld('vlucht.status', 'Boekingsstatus', 's', { opts: STATUS })}${fld('vlucht.ref', 'Boekingsreferentie (optioneel)', 't', { h: 'Geen paspoort- of kaartnummers.' })}${fld('vlucht.link', 'Link naar de boeking', 'u')}
       ${fld('vlucht.notitie', 'Notities', 'a', { w: 1, rows: 2 })}
     </div><div class="box" data-calc="vluchtCheck"></div>`);
   h += sectie('Dit zijn nu de data van uw rondreis', '', `<div class="box" style="margin-top:0" data-calc="reisdatums"></div>`);
@@ -1375,9 +1369,9 @@ function reisboekHTML(t, src) {
   const ref = x => o.refs && x ? esc(x) : (x ? '<i>(niet opgenomen)</i>' : '—');
   let h = `<div class="voorblad" data-sec="voorblad" data-naam="Voorblad"><div class="meta">REISBOEK</div><h1>${esc(t.naam)}</h1><p style="font-size:1.1rem">${dFmt(r.vertrek)} – ${dFmt(r.terug)}</p><p>${duurDagen(t) ?? '—'} dagen · ${nachtenTot ?? '—'} nachten · ${pers} reizigers${r.landen ? ' · ' + esc(r.landen) : ''}</p><p>${plaatsen.map(esc).join(' → ') || '<i>route nog niet ingevuld</i>'}</p>${t.demo ? '<p><b>DEMO – verzonnen voorbeeldgegevens</b></p>' : ''}<p class="bron">Samengesteld op ${esc(nu.toLocaleString('nl-NL'))}. Weer, waarschuwingen, prijzen en openingstijden kunnen veranderen; controleer ze vóór gebruik.</p></div>`;
   /* uitgangspunten (intake) */
-  { const z = roamZoek(t), a = t.auto, c = t.hotels.crit, g = t.gids, rt = t.route, vv = t.vlucht;
+  { const a = t.auto, c = t.hotels.crit, g = t.gids, rt = t.route, vv = t.vlucht;
     const rijen = [
-      ['Vlucht (zoekopdracht)', vv.nodig ? `${esc(z.van.join(', ') || '—')} → ${esc(z.naar.join(', ') || '—')} · heenvlucht ${z.vroegste ? dFmt(z.vroegste) : '—'} t/m ${z.laatste ? dFmt(z.laatste) : '—'} · verblijf ${z.dagenMin ?? '?'}–${z.dagenMax ?? '?'} dagen · ${r.volw} volwassene(n)${r.kind ? ', ' + r.kind + ' kind(eren)' : ''} · bagage: ${esc(vv.bagage)}` : 'geen vlucht'],
+      ['Vlucht', vv.nodig ? `${esc(vv.van || '—')} → ${esc(vv.naar || '—')} · heen ${okD(vv.heenDatum) ? dFmt(vv.heenDatum) : '—'}, terug ${okD(vv.terugDatum) ? dFmt(vv.terugDatum) : '—'} · ${r.volw} volwassene(n)${r.kind ? ', ' + r.kind + ' kind(eren)' : ''} · bagage: ${esc(vv.bagage)}` : 'geen vlucht'],
       ['Vervoer', { auto: 'huurauto', ov: 'trein en bus', beide: 'combinatie van huurauto en trein/bus', '': 'niet gekozen' }[a.vervoer || '']],
       a.nodig ? ['Huurauto', `${esc((KLASSEN.find(k => k[0] === a.klasse) || [])[1] || '—')}, ${esc(a.versnelling)} · kilometers: ${esc(kmTekst(a))} · brandstofbeleid: ${esc((BRANDSTOF[a.brandstofBeleid] || [a.brandstofBeleid])[0])} · kinderzitjes: ${a.zitjes === 'ja' ? 'ja' : a.zitjes === 'nee' ? 'nee' : '—'} · grensoverschrijding: ${a.grens === 'ja' ? 'ja (' + esc(a.grensLanden || '?') + ')' : 'nee'} · verzekering: ${a.verzekeringKeuze === 'volledig' ? 'volledig' : 'basis'}`] : null,
       ['Hotelcriteria', `maximaal ${mny(num(c.maxPrijs))} p.n. alles inbegrepen (uitzondering tot ${mny(num(c.maxUitz))} alleen na mijn bevestiging) · Booking ≥ ${c.minBooking}, Google ≥ ${c.minGoogle} · ≥ ${c.minReviews} reviews, ≤ ${c.maxNegPct}% slecht · ontbijt ${eis(c.ontbijt) ? 'ja' : 'nee'}, parkeren ${eis(c.parkeren) ? 'ja' : 'nee'}, wifi ${eis(c.wifi) ? 'ja' : 'nee'}, eigen badkamer ${eis(c.badkamer) ? 'ja' : 'nee'}, goede wijk ${eis(c.wijk) ? 'ja' : 'nee'} · gratis annuleren verplicht · veiligheid altijd een eis · prijzen alleen bij Booking.com, Agoda.com of de hotelwebsite`],
@@ -1476,12 +1470,6 @@ function syncDatums(t) {
 }
 const codes = txt => String(txt || '').split(/[,;\n]+/).map(x => x.trim()).filter(Boolean).map(x => /^[a-z]{3}$/i.test(x) ? x.toUpperCase() : x);
 const maandEinde = m => { const [y, mo] = m.split('-').map(Number); return iso(new Date(Date.UTC(y, mo, 0))); };
-function roamZoek(t) {
-  const v = t.vlucht;
-  const vroegste = okD(v.exactVan) ? v.exactVan : (/^\d{4}-\d{2}$/.test(v.maandVan || '') ? v.maandVan + '-01' : '');
-  const laatste = okD(v.exactTot) ? v.exactTot : (/^\d{4}-\d{2}$/.test(v.maandTot || '') ? maandEinde(v.maandTot) : '');
-  return { van: codes(v.zoekVan), naar: codes(v.zoekNaar), vroegste, laatste, dagenMin: num(v.dagenMin), dagenMax: num(v.dagenMax), adults: t.reis.volw || 0, maxPrijs: num(v.maxPrijsUsd), maxStops: v.maxStops, maxUren: num(v.maxUren) };
-}
 
 const metBalk = k => { const f = VIEWS[k]; VIEWS[k] = () => f() + `<section class="card noprint"><div data-calc="stapbalk" data-k="${k}"></div></section>`; };
 
@@ -1610,34 +1598,11 @@ const CALC = {
       <p class="noot">Zoekgegevens kunnen niet automatisch worden doorgegeven (geen bekende link-opbouw). De Engelse benamen zijn benaderend: ik heb de resultatenpagina van DiscoverCars niet kunnen bekijken, dus filters kunnen anders heten. “Search by flight” op de homepage is niet door mij getest; controleer altijd het zoekformulier.</p>${verz}${w}
       <h4 style="margin:12px 0 6px">Controleer bij elk aanbod</h4><ul>${ctl.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
   },
-  roam: () => {
-    const t = T(), z = roamZoek(t), rij = [['Starting airport(s)', z.van.join(', ')], ['Where to: specific destination(s)', z.naar.join(', ')], ['Within certain dates: earliest departure date', z.vroegste], ['Latest departure date', z.laatste], ['Length of stay (days): min', z.dagenMin ?? ''], ['Length of stay (days): max', z.dagenMax ?? ''], ['Number of passengers (adults)', z.adults || ''], ['Advanced: max price ($)', z.maxPrijs ?? ''], ['Advanced: max stops per direction', z.maxStops === '' ? '' : ({ 0: 'Nonstop only', 1: '1 stop or fewer', 2: '2 stops or fewer' })[z.maxStops]], ['Advanced: max flight duration (hours)', z.maxUren ?? '']];
-    const ontbr = [!z.van.length && 'vertrekluchthavens', !z.naar.length && 'aankomstluchthavens', (!z.vroegste || !z.laatste) && 'zoekperiode', (z.dagenMin == null || z.dagenMax == null) && 'minimum en maximum aantal dagen'].filter(Boolean);
-    const alles = rij.filter(r => r[1] !== '').map(r => r[0] + ': ' + r[1]).join('\n');
-    const w = [];
-    if (z.vroegste && z.laatste && z.laatste < z.vroegste) w.push('De laatste heendatum ligt vóór de vroegste.');
-    if (z.dagenMin != null && z.dagenMax != null && z.dagenMax < z.dagenMin) w.push('Het maximum aantal dagen is lager dan het minimum.');
-    [...z.van, ...z.naar].filter(x => !/^[A-Z]{3}$/.test(x)).forEach(x => w.push(`“${x}” is geen IATA-code van 3 letters; Get-Roam zoekt dan op naam.`));
-    if (t.reis.kind > 0) w.push(`Get-Roam kent alleen volwassenen: de ${t.reis.kind} kind(eren) staan niet in de zoekopdracht; controleer de prijs voor het hele gezelschap bij de boeking.`);
-    return `<b>Zoekopdracht voor Get-Roam</b>${ontbr.length ? `<div class="banner">Nog in te vullen: ${ontbr.join(', ')}.</div>` : ''}${w.map(x => `<div class="banner">${esc(x)}</div>`).join('')}
-      <div class="box" style="margin:8px 0">${rij.filter(r => r[1] !== '').map(r => `<div><span class="noot">${esc(r[0])}:</span> <b>${esc(r[1])}</b></div>`).join('') || '<span class="noot">Nog niets ingevuld.</span>'}</div>
-      <div class="rij"><a class="knop" target="_blank" rel="noopener" href="${ROAM}">Get-Roam (flexibel zoeken) ↗</a><a class="knop" target="_blank" rel="noopener" href="https://www.skyscanner.nl/">Skyscanner ↗</a><a class="knop" target="_blank" rel="noopener" href="https://www.google.com/travel/flights">Google Flights ↗</a><a class="knop" target="_blank" rel="noopener" href="https://www.kayak.nl/">Kayak ↗</a><a class="knop" target="_blank" rel="noopener" href="https://www.momondo.nl/">Momondo ↗</a></div>
-      <p class="noot">Zoek zelf bij een of meer van deze sites en vul de gekozen vlucht hieronder in. Vooraf invullen kan niet: Get-Roam beveiligt zijn formulier (gecontroleerd 29-11-2026). Prijzen verschillen per site en datum; vergelijk en controleer bagage (1 koffer van 23 kg p.p.) bij de boeking.</p>
-      <p class="noot">Get-Roam toont prijzen in dollars en heeft geen bagagefilter. Vul na het zoeken de goedkoopste uitkomst hieronder in bij stap 2.</p>`;
-  },
   vluchtCheck: () => {
-    const t = T(), v = t.vlucht, z = roamZoek(t), m = [], vp = vluchtPrijs(t);
-    if (okD(v.heenDatum) && z.vroegste && v.heenDatum < z.vroegste) m.push('De heenvlucht ligt vóór de vroegste heendatum van uw zoekopdracht.');
-    if (okD(v.heenDatum) && z.laatste && v.heenDatum > z.laatste) m.push('De heenvlucht ligt na de laatste heendatum van uw zoekopdracht.');
-    if (okD(v.heenDatum) && okD(v.terugDatum)) { const n = diffD(v.terugDatum, v.heenDatum); if (n < 0) m.push('De terugvlucht ligt vóór de heenvlucht.'); else { if (z.dagenMin != null && n < z.dagenMin) m.push(`Verblijf van ${n} dagen is korter dan uw minimum (${z.dagenMin}).`); if (z.dagenMax != null && n > z.dagenMax) m.push(`Verblijf van ${n} dagen is langer dan uw maximum (${z.dagenMax}).`); } }
-    if (v.naar && z.naar.length && !z.naar.includes(v.naar.toUpperCase())) m.push(`Aankomstluchthaven ${v.naar} stond niet in uw zoeklijst.`);
-    if (v.van && z.van.length && !z.van.includes(v.van.toUpperCase())) m.push(`Vertrekluchthaven ${v.van} stond niet in uw zoeklijst.`);
+    const t = T(), v = t.vlucht, m = [], vp = vluchtPrijs(t), dMin = num(v.dagenMin), dMax = num(v.dagenMax);
+    if (okD(v.heenDatum) && okD(v.terugDatum)) { const n = diffD(v.terugDatum, v.heenDatum); if (n < 0) m.push('De terugvlucht ligt vóór de heenvlucht.'); else { m.push(`Reisduur: ${n} dagen (heen ${wd(v.heenDatum)} ${dFmt(v.heenDatum)}, terug ${wd(v.terugDatum)} ${dFmt(v.terugDatum)}).`); if (dMin != null && n < dMin) m.push(`Let op: dat is korter dan uw voorkeur van ${dMin} dagen.`); if (dMax != null && n > dMax) m.push(`Let op: dat is langer dan uw voorkeur van ${dMax} dagen.`); } }
     const mu = num(v.maxUren) ?? 14; if (num(v.vliegUren) != null && v.vliegUren > mu) m.push(`De vliegtijd van ${NF1.format(v.vliegUren)} uur is meer dan uw maximum van ${NF1.format(mu)} uur per enkele reis.`);
-    const overstap = String(v.stops || '').match(/\d+/g); if (overstap && overstap.some(x => +x > 0)) {
-      const dp = num(v.directPrijs), pr = num(v.prijs);
-      if (dp == null) m.push('Deze vlucht heeft een overstap. Uw voorkeur is rechtstreeks: vul de prijs van de beste rechtstreekse vlucht in om te toetsen of de overstap minstens € 200 goedkoper is.');
-      else if (pr != null && vp.b != null && pr > 0) { const verschil = vp.b - vp.b * dp / pr; if (-verschil < 200) m.push(`Met overstap bespaart u ${mny(Math.max(0, -verschil))} ten opzichte van rechtstreeks; uw regel vraagt minstens € 200 voordeel.`); }
-    }
+    if (String(v.stops || '').match(/[1-9]/)) m.push('Deze vlucht heeft een overstap. Uw voorkeur is rechtstreeks; een overstap is alleen de moeite als het totaal minstens € 200 goedkoper is dan de beste rechtstreekse vlucht.');
     const kn = v.prijsValuta !== t.reis.valuta ? `<div class="rij"><button data-a="koersVlucht">Koers ${esc(v.prijsValuta)} → ${esc(t.reis.valuta)} ophalen (ECB)</button><span class="noot">${num(v.koers) ? `1 ${esc(t.reis.valuta)} = ${v.koers} ${esc(v.prijsValuta)} (${dFmt(v.koersDatum)})` : 'Nog geen koers: de prijs wordt pas meegeteld als hij bekend is.'}</span></div>` : '';
     return `${m.map(x => `<div class="banner">${esc(x)}</div>`).join('')}<div>${vp.b == null ? `<span class="let">Prijs nog niet meetellend.</span> ${esc(vp.opm)}` : `<b>Prijs voor ${persVoor(t, 'Vlucht')} reizigers: ${mny(vp.b)}</b> ${vp.opm ? '<span class="noot">(' + esc(vp.opm) + ')</span>' : ''}`}</div>${kn}`;
   },
