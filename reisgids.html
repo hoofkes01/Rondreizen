@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src blob:; connect-src 'self' data: blob: https://geocoding-api.open-meteo.com https://api.open-meteo.com https://archive-api.open-meteo.com https://api.frankfurter.dev; worker-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#0b6bcb">
 <link rel="manifest" href="manifest.webmanifest">
@@ -1600,7 +1601,7 @@ const CALC = {
     const tab = (kop, rows) => `<table class="rtab"><thead><tr><th>${kop}</th><th>Waarde</th><th></th></tr></thead><tbody>${rows.map(r => `<tr><td data-l="Veld">${esc(r[0])}</td><td data-l="Waarde">${r[1] === '' || r[1] == null ? '<span class="noot">—</span>' : '<b>' + esc(r[1]) + '</b>'}</td><td>${r[1] === '' || r[1] == null ? '' : `<button class="klein" data-a="kopie" data-v="${esc(r[1])}">Kopieer</button>`}</td></tr>`).join('')}</tbody></table>`;
     const alles = [...loc, ...prof].filter(r => r[1] !== '' && r[1] != null).map(r => r[0] + ': ' + r[1]).join('\n');
     const reis = v.nodig && v.van && v.naar ? [`Flight ${v.heenNr || ''} ${v.maatschappij || ''}`.trim() + `: ${v.van} to ${v.naar}`, `Departure: ${engDatum(v.heenDatum)} ${v.heenVertrek || ''} (local time ${v.van})`, `Arrival: ${engDatum(v.heenAankomstDatum || v.heenDatum)} ${v.heenAankomst || ''} (local time ${v.naar})`, `Return flight ${v.terugNr || ''}: ${v.terugVan || v.naar} to ${v.van}`, `Departure: ${engDatum(v.terugDatum)} ${v.terugVertrek || ''} (local time ${v.terugVan || v.naar})`].join('\n') : '';
-    const verz = a.verzekeringKeuze === 'volledig' ? `<div class="banner"><b>Volledige verzekering gewenst.</b> Let op wat de “Full Coverage” van DiscoverCars is (volgens hun hulppagina’s, gelezen op 23-10-2026): een <b>vergoedingspolis</b>, geen dekking zonder eigen risico aan de balie. U betaalt schade of eigen risico eerst aan de verhuurder en claimt het daarna terug via “My Booking”. De <b>borg blijft gewoon</b> bestaan, de vergoeding heeft een <b>maximum</b> (staat op de voucher), schade aan derden valt er niet onder, en de claimtermijn staat in uw voucher (de bronnen noemen 28 en 90 dagen). Wilt u echt niets voorschieten, vergelijk dan met de eigen dekking van de verhuurder aan de balie (meestal duurder; controleer in het aanbod). Zie <a target="_blank" rel="noopener" href="https://www.discovercars.com/help/articles/protection-coverage/discovercars-full-coverage/what-is-full-coverage">wat is Full Coverage</a> en de <a target="_blank" rel="noopener" href="https://www.discovercars.com/terms-and-conditions">huurvoorwaarden</a>.</div>` : '<div class="banner">Basisdekking gekozen: u draagt het eigen risico. Controleer de hoogte ervan in het aanbod.</div>';
+    const verz = a.verzekeringKeuze === 'volledig' ? `<div class="banner"><b>Volledige verzekering gewenst.</b> Let op wat de “Full Coverage” van DiscoverCars is (volgens hun hulppagina’s, gelezen op 29-11-2026): een <b>vergoedingspolis</b>, geen dekking zonder eigen risico aan de balie. U betaalt schade of eigen risico eerst aan de verhuurder en claimt het daarna terug via “My Booking”. De <b>borg blijft gewoon</b> bestaan, de vergoeding heeft een <b>maximum</b> (staat op de voucher), schade aan derden valt er niet onder, en u moet de claim indienen binnen 90 dagen na het inleveren van de auto (DiscoverCars, hulppagina’s en voorwaarden, gelezen op 29-11-2026; controleer dit bij uw boeking). Wilt u echt niets voorschieten, vergelijk dan met de eigen dekking van de verhuurder aan de balie (meestal duurder; controleer in het aanbod). Zie <a target="_blank" rel="noopener" href="https://www.discovercars.com/help/articles/protection-coverage/discovercars-full-coverage/what-is-full-coverage">wat is Full Coverage</a> en de <a target="_blank" rel="noopener" href="https://www.discovercars.com/terms-and-conditions">huurvoorwaarden</a>.</div>` : '<div class="banner">Basisdekking gekozen: u draagt het eigen risico. Controleer de hoogte ervan in het aanbod.</div>';
     const w = a.verzekeringKeuze === 'volledig' && a.volledigIncl !== 'ja' ? '<div class="banner">Vergelijk alleen aanbiedingen mét volledige verzekering, of tel die erbij op, en zet “Bevat de gekozen prijs de volledige verzekering?” op ja zodra dat klopt.</div>' : '';
     const ctl = [`Verzekering: ${a.verzekeringKeuze === 'volledig' ? 'volledige dekking inbegrepen? Hoogte van de borg en het maximum van de vergoeding' : 'hoogte van het eigen risico'}`, `Brandstofbeleid: ${br ? br[0] : 'controleren'}`, `Kilometers: ${kmTekst(a)}${a.kmType === 'beperkt' ? ' (let op de prijs per extra km)' : ''}`, `Kinderzitjes: ${a.zitjes === 'ja' ? `${a.zitjesAantal || '?'} zitje(s) inbegrepen of kosten? Past het zitje bij leeftijd en gewicht?` : a.zitjes === 'nee' ? 'niet nodig' : 'nog bepalen'}`, `Grensoverschrijding: ${a.grens === 'ja' ? `toegestaan naar ${a.grensLanden || '(landen invullen)'}? Toeslag? Geldt de verzekering daar?` : 'niet nodig'}`, `Versnelling: ${a.versnelling}`, a.tweede ? 'Tweede bestuurder: kosten en voorwaarden' : null, zelfde ? null : 'Eenrichtingstoeslag (andere inleverlocatie)', a.creditcard ? 'Borg: creditcard op naam van de hoofdbestuurder, voldoende limiet' : 'Borg: welke betaalkaart is nodig? Is er een creditcard op naam van de bestuurder?', 'Ophalen: in de terminal of met pendelbus? Openingstijden van de balie op uw ophaal- en inlevertijd', 'Leeftijdstoeslag en minimumleeftijd voor de bestuurder', 'Totaalprijs inclusief alle verplichte kosten en belastingen'].filter(Boolean);
     return `<h4 style="margin:0 0 6px">Ophalen en inleveren</h4>${tab('Veld op DiscoverCars', loc)}<h4 style="margin:12px 0 6px">Zoekprofiel (filters en eisen)</h4>${tab('Wat u zoekt (Engels, benaderend)', prof)}
@@ -1844,17 +1845,35 @@ A.export = async b => {
   DB.laatsteBackup = new Date().toISOString(); opslaan();
   melding(delen > 1 ? `Back-up gedownload in ${delen} delen. Bewaar ze allemaal buiten de openbare repo; lees ze één voor één weer in (begin met deel 1).` : 'Back-up gedownload. Bewaar hem buiten de openbare repo.');
 };
+/* ingelezen gegevens opschonen: geen javascript:/data:-links, alleen tekst en getallen */
+const GEVAARLIJK = /^\s*(javascript|vbscript|data):/i;
+function schoon(x) {
+  if (typeof x === 'string') return GEVAARLIJK.test(x) ? '' : x;
+  if (Array.isArray(x)) return x.map(schoon);
+  if (x && typeof x === 'object') { const o = {}; for (const [k, v] of Object.entries(x)) { if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue; o[k] = schoon(v); } return o; }
+  return x;
+}
+function controleerReizen(reizen) {
+  if (!reizen || typeof reizen !== 'object' || Array.isArray(reizen)) throw new Error('de reisgegevens hebben een onbekende vorm');
+  for (const [id, t] of Object.entries(reizen)) {
+    if (!t || typeof t !== 'object' || !t.reis || typeof t.reis !== 'object' || !t.vlucht || typeof t.vlucht !== 'object' || !Array.isArray(t.dagen) || !Array.isArray(t.stops) || !t.hotels || !Array.isArray(t.hotels.lijst)) throw new Error(`reis “${(t && t.naam) || id}” is onvolledig of beschadigd; er is niets ingelezen`);
+    if (t.dagen.some(d => !d || typeof d !== 'object' || !d.dagboek || !Array.isArray(d.dagboek.fotos))) throw new Error(`reis “${t.naam || id}” heeft een beschadigde dag; er is niets ingelezen`);
+  }
+}
 A.importeer = async el => {
   const f = el.files[0]; if (!f) return;
   try {
     const j = JSON.parse(await f.text());
     if (!j.reizen && j.reis && j.vlucht) { /* intake uit het oude intakeformulier */
-      const t = intakeNaarReis(j); DB.reizen[t.id] = t; DB.actief = t.id; opslaan(); tab = 'vlucht'; location.hash = tab; render(); melding('Intake ingelezen. Controleer stap 1 en bevestig hem.'); el.value = ''; return;
+      const t = intakeNaarReis(schoon(j)); DB.reizen[t.id] = t; DB.actief = t.id; opslaan(); tab = 'vlucht'; location.hash = tab; render(); melding('Intake ingelezen. Controleer stap 1 en bevestig hem.'); el.value = ''; return;
     }
     if (!j.reizen && j.fotos && j.deel) { for (const [id, d] of Object.entries(j.fotos)) await fotoPut(id, await dataNaarBlob(d)); render(); melding(`Foto’s uit deel ${j.deel} van ${j.van} ingelezen.`); el.value = ''; return; }
     if (!j.reizen) throw new Error('geen reisgegevens of intake in dit bestand');
+    if (typeof j.versie === 'number' && j.versie > 1) throw new Error('dit bestand komt van een nieuwere versie van de app; werk de app eerst bij');
+    j.reizen = schoon(j.reizen); controleerReizen(j.reizen);
     if (!confirm(`${Object.keys(j.reizen).length} reis/reizen inlezen? Reizen met dezelfde id worden overschreven.`)) return;
-    for (const [id, t] of Object.entries(j.reizen)) DB.reizen[id] = migreer(t);
+    const nieuw = {}; for (const [id, t] of Object.entries(j.reizen)) nieuw[id] = migreer(t);
+    Object.assign(DB.reizen, nieuw);
     for (const [id, d] of Object.entries(j.fotos || {})) await fotoPut(id, await dataNaarBlob(d));
     DB.actief = j.actief && DB.reizen[j.actief] ? j.actief : Object.keys(j.reizen)[0]; opslaan(); render(); melding('Back-up ingelezen.');
   } catch (e) { melding('Inlezen mislukt: ' + e.message, true); }
@@ -1943,9 +1962,14 @@ A.dagboekVandaag = () => { const i = dagVandaag(T()); if (i >= 0) dagSel = i; ta
 A.herinneringAan = async () => {
   if (!('Notification' in window)) return melding('Deze browser ondersteunt geen meldingen.', true);
   const r = await Notification.requestPermission(); try { localStorage.setItem('rr_notif', r === 'granted' ? '1' : '0'); } catch { }
-  melding(r === 'granted' ? 'Herinnering aan: u krijgt ’s avonds een melding zolang de app geopend is.' : 'Meldingen zijn niet toegestaan.', r !== 'granted');
+  melding(r === 'granted' ? 'Herinnering aan: u krijgt ’s avonds een melding zolang de app geopend is. Niet elke telefoon toont die melding; de herinnering bovenaan de pagina blijft altijd zichtbaar.' : 'Meldingen zijn niet toegestaan.', r !== 'granted');
 };
-setInterval(() => { try { const t = T(); if (!t || lees('rr_notif') !== '1' || Notification.permission !== 'granted') return; const i = dagVandaag(t); if (i < 0 || !dagboekLeeg(t.dagen[i]) || lokaalUur(t.dagen[i].tz) < herinneringUur() || lees('rr_notif_dag') === t.dagen[i].datum) return; localStorage.setItem('rr_notif_dag', t.dagen[i].datum); new Notification('Reisdagboek', { body: 'Het dagboek van vandaag is nog leeg. Voeg een foto of een paar woorden toe.' }); } catch { } }, 20 * 60 * 1000);
+/* Android-Chrome staat new Notification() niet toe: daar gaat het via de service worker */
+async function toonMelding(titel, body) {
+  try { const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (reg && reg.showNotification) return await reg.showNotification(titel, { body, icon: 'icoon-192.png' }); } catch { }
+  try { new Notification(titel, { body }); } catch { }
+}
+setInterval(() => { try { const t = T(); if (!t || lees('rr_notif') !== '1' || Notification.permission !== 'granted') return; const i = dagVandaag(t); if (i < 0 || !dagboekLeeg(t.dagen[i]) || lokaalUur(t.dagen[i].tz) < herinneringUur() || lees('rr_notif_dag') === t.dagen[i].datum) return; localStorage.setItem('rr_notif_dag', t.dagen[i].datum); toonMelding('Reisdagboek', 'Het dagboek van vandaag is nog leeg. Voeg een foto of een paar woorden toe.'); } catch { } }, 20 * 60 * 1000);
 A.dagKies = el => { dagSel = +el.value; rerender(); };
 A.rekenhulp = el => { const k = num(T().valutaLokaal.koers), v = num(el.value); $('#rh2').textContent = k && v != null ? `${NF1.format(v / k)} ${T().reis.valuta}` : (k ? '—' : 'koers ontbreekt'); };
 /* online bronnen (alleen op verzoek; bij fouten wordt niets aangenomen) */
@@ -1998,7 +2022,7 @@ function hooks(path) {
   if ((m = /^dagen\.(\d+)\.(km|uren)$/.exec(path))) t.dagen[+m[1]].kmGeschat = false;
 }
 app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.enter) { e.preventDefault(); const k = $(`[data-a=luchthavenToe][data-f="${e.target.dataset.enter}"]`); if (k) k.click(); } });
-app.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.dataset.ch) return; if (A[b.dataset.a]) { if (b.tagName === 'A') return; e.preventDefault(); A[b.dataset.a](b, e); } });
+app.addEventListener('click', e => { const l = e.target.closest('a[href]'); if (l && GEVAARLIJK.test(l.getAttribute('href'))) { e.preventDefault(); return; } const b = e.target.closest('[data-a]'); if (!b || b.dataset.ch) return; if (A[b.dataset.a]) { if (b.tagName === 'A') return; e.preventDefault(); A[b.dataset.a](b, e); } });
 app.addEventListener('input', e => {
   const el = e.target;
   if (el.dataset.ch === 'rekenhulp') return A.rekenhulp(el);
@@ -2253,7 +2277,7 @@ render();
 /* Terug-knop van de telefoon/browser: het scherm volgt het adres (#tabblad) */
 window.addEventListener('hashchange', () => { const h = (location.hash || '').slice(1); if (h === tab) return; tab = VIEWS[h] ? h : 'start'; render(); scrollTo(0, 0); });
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => { });
-window.__rr = { fotoGet, verdeelFotos, dagVandaag, opslaan, luchthavensBijPlaats, aantalLuchthavens: LUCHTHAVENS.length, bereidPrint, kiesBoekDeel, herprijs, voorstelVolgorde, routeScore, routeLegs, hotelToets, prijsEff, kostenRegels, kostenSom, hotelOordeel, num, okD, urenFmt, hotelBron, waarschuwingen, VERVOER, landProfielen, A, fotoIds, fotoPut, datumCheck, resetLater, render, tzOffsetMin, tzWissel, DB: () => DB, T, demoReis, nieuweReis, blokken, dagBudget };
+window.__rr = { fotoGet, verdeelFotos, dagVandaag, opslaan, luchthavensBijPlaats, aantalLuchthavens: LUCHTHAVENS.length, bereidPrint, kiesBoekDeel, herprijs, voorstelVolgorde, routeScore, routeLegs, hotelToets, prijsEff, kostenRegels, kostenSom, hotelOordeel, schoon, controleerReizen, num, okD, urenFmt, hotelBron, waarschuwingen, VERVOER, landProfielen, A, fotoIds, fotoPut, datumCheck, resetLater, render, tzOffsetMin, tzWissel, DB: () => DB, T, demoReis, nieuweReis, blokken, dagBudget };
 </script>
 </body>
 </html>

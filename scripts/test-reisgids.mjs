@@ -680,6 +680,18 @@ console.log('Doorlichting laag 21-26: datum, getallen, uren, scores, herprijs, l
   check('links rijden bij Ierland en het Verenigd Koninkrijk', r.lin && r.vk);
 }
 
+console.log('Doorlichting 19/20: import opschonen en controleren');
+{
+  await page.evaluate(() => { location.hash = 'data'; }); await page.reload();
+  const r = await page.evaluate(() => { const t = __rr.demoReis(); t.vlucht.link = 'javascript:alert(1)'; t.hotels.lijst[0].site = ' JavaScript:alert(2)'; const s = __rr.schoon({ reizen: { x: t } }).reizen.x; let fout = ''; try { __rr.controleerReizen({ ok: t, stuk: { naam: 'kapot' } }); } catch (e) { fout = e.message; } return { l: s.vlucht.link, h: s.hotels.lijst[0].site, fout }; });
+  check('javascript:-links worden bij het inlezen weggehaald', r.l === '' && r.h === '', JSON.stringify(r));
+  check('half kapot bestand wordt geweigerd met uitleg (niets half ingelezen)', /kapot|beschadigd|onvolledig/.test(r.fout) && /niets ingelezen/.test(r.fout), r.fout);
+  const aantal = await page.evaluate(() => Object.keys(__rr.DB().reizen).length);
+  const f3 = join(mkdtempSync(join(tmpdir(), 'rr-')), 'stuk.json'); writeFileSync(f3, JSON.stringify({ versie: 1, reizen: { a: { naam: 'kapot' } } }));
+  await page.setInputFiles('input[type=file][data-ch=importeer]', f3); await page.waitForTimeout(400);
+  check('beschadigde back-up verandert de bestaande reizen niet', await page.evaluate(n => Object.keys(__rr.DB().reizen).length === n, aantal) && /Inlezen mislukt/.test(await page.textContent('#melding')));
+}
+
 check('geen scriptfouten in de console', consoleFouten.length === 0, consoleFouten.join(' | '));
 await browser.close();
 console.log(`\n${ok} geslaagd, ${fouten} mislukt`);
