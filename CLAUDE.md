@@ -3,7 +3,7 @@
 De hele planner is één app: `reisgids.html` (geen build, geen server, geen Claude nodig; gegevens alleen in de browser). De gebruiker vult de intake in de app zelf in (of leest een oude intake.json in via Start → "Back-up of intake inlezen"); de app gaat daarna direct stap voor stap verder. Vluchten zoeken gebeurt in **Get-Roam**
 (https://get-roam.com/flexible-search), autohuur in **DiscoverCars** (https://www.discovercars.com/), hotels alleen bij **Booking.com,
 Agoda.com of de hotelwebsite zelf**. De app zoekt zelf niets: zij zet de zoekgegevens klaar (kopieerknoppen) en legt de keuzes vast.
-Skyscanner en de bijbehorende scripts zijn verwijderd (zie de git-geschiedenis als naslag).
+Naast Get-Roam staan in de app gewone links naar Skyscanner, Google Flights, Kayak en Momondo (de gebruiker zoekt zelf; geen scripts, niets wordt vooraf ingevuld).
 
 Gebruiker is een leek in techniek: gewone woorden, doe zelf wat kan, één taak tegelijk voor de gebruiker (zie OVERDRACHT.md).
 Taal: Nederlands. Bedragen met punt als duizendtalscheiding, zonder decimalen (12.500).
